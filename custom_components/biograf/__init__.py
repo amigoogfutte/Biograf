@@ -29,7 +29,7 @@ from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_track_time_interval
 
-from . import scanner
+from . import scanner, tv as tv_mod
 from .const import APP_URL, DOMAIN, PANEL_URL_PATH, SCAN_HVER_TIME, STI_FORSLAG, STORAGE_DIR, UDELUK_STANDARD, VERSION
 from .tmdb import Tmdb, TmdbFejl
 
@@ -574,11 +574,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         bio = Biograf(hass, hass.config.path(STORAGE_DIR))
         await hass.async_add_executor_job(bio.load)
         data["bio"] = bio
+        tv = tv_mod.TvStyring(hass, bio)
+        data["tv"] = tv
         # HTTP-ruter kan ikke fjernes igen, så de registreres kun én gang pr. opstart.
         await hass.http.async_register_static_paths([StaticPathConfig(APP_URL, str(WWW), False)])
         for view in (BibliotekView(hass, bio), StatusView(hass, bio), IndstillingerView(hass, bio), ScanView(hass, bio),
                      AfspilView(hass, bio), VideoView(hass, bio), BilledeView(bio), ThumbView(hass, bio), SoegView(hass, bio),
-                     RetView(hass, bio), FremgangView(hass, bio), MigView(hass, bio), LinkView(hass, bio), AppRedirectView()):
+                     RetView(hass, bio), FremgangView(hass, bio), MigView(hass, bio), LinkView(hass, bio), AppRedirectView(),
+                     *tv_mod.views(hass, bio, tv, _View)):
             hass.http.register_view(view)
 
     frontend.async_register_built_in_panel(
@@ -600,6 +603,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     else:
         entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, _start))
     entry.async_on_unload(async_track_time_interval(hass, _start, timedelta(hours=SCAN_HVER_TIME)))
+    entry.async_on_unload(data["tv"].start())
     return True
 
 

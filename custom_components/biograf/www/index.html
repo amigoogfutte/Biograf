@@ -148,6 +148,25 @@
   ol.trin li{ margin:4px 0; }
   code{ background:var(--panel2); padding:1px 5px; border-radius:5px; font-size:13px; }
 
+  /* ---------- TV ---------- */
+  #tvbar{ position:fixed; left:10px; right:10px; bottom:calc(10px + var(--bund)); z-index:50; background:#1f2533; border:1px solid #333b4f; border-radius:14px; padding:10px 12px; display:flex; gap:10px; align-items:center; box-shadow:0 8px 24px rgba(0,0,0,.5); cursor:pointer; max-width:620px; margin:0 auto; }
+  #tvbar .tt{ flex:1; min-width:0; }
+  #tvbar .tt div{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #tvbar .tbar{ height:3px; background:#3a4256; border-radius:2px; margin-top:5px; overflow:hidden; } #tvbar .tbar i{ display:block; height:100%; background:var(--gold); }
+  .tvvalg{ display:flex; align-items:center; gap:12px; padding:12px; border-radius:12px; background:var(--panel2); margin:8px 0; cursor:pointer; border:1px solid transparent; }
+  .tvvalg:hover{ border-color:var(--gold); }
+  .tvvalg .ikon{ font-size:24px; }
+  .fjern{ text-align:center; }
+  .fjern img{ width:130px; aspect-ratio:2/3; object-fit:cover; border-radius:12px; box-shadow:0 8px 24px rgba(0,0,0,.5); }
+  .fjern .ft{ font-size:18px; font-weight:700; margin-top:10px; }
+  .fjern input[type=range]{ width:100%; accent-color:var(--gold); margin:14px 0 2px; }
+  .tider{ display:flex; justify-content:space-between; font-size:13px; color:var(--muted); }
+  .fknapper{ display:flex; justify-content:center; gap:12px; margin:16px 0 8px; flex-wrap:wrap; }
+  .fknapper .btn{ min-width:64px; font-size:18px; }
+  .fknapper .stor{ min-width:84px; font-size:24px; background:var(--gold); color:#15120a; border-color:var(--gold); }
+  body.tvaktiv{ padding-bottom:calc(90px + var(--bund)); }
+  body.tvaktiv .dkrop{ padding-bottom:calc(100px + var(--bund)); }
+
   #toast{ position:fixed; left:50%; bottom:calc(24px + var(--bund)); transform:translateX(-50%); background:#2a2f3d; padding:10px 16px; border-radius:12px; z-index:90; box-shadow:0 6px 20px rgba(0,0,0,.5); font-size:14px; max-width:90vw; transition:opacity .25s; }
 </style>
 </head>
@@ -166,12 +185,13 @@
 <div id="detalje" class="lag hidden"></div>
 <div id="afspiller" class="hidden"></div>
 <div id="dialog" class="dialog hidden"></div>
+<div id="tvbar" class="hidden"></div>
 <div id="toast" class="hidden"></div>
 
 <script>
 (function(){
   "use strict";
-  const VERSION = "1.0.0";
+  const VERSION = "1.1.0";
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
   function el(tag, attrs, ...kids){
@@ -375,6 +395,7 @@
     const spilTekst = fortsaet? "▶ Fortsæt" : (t.filer.length>1 && st.antalSet>0? "▶ Afspil næste" : "▶ Afspil");
     const kn=el("div",{class:"knapper"},
       el("button",{class:"btn primaer",type:"button",onclick:()=>spil(nf.id, fortsaet)}, spilTekst),
+      el("button",{class:"btn",type:"button",title:"Afspil på fjernsynet",onclick:()=>vaelgTv(nf.id, fortsaet? np.pos : 0)},"📺 TV"),
       fortsaet? el("button",{class:"btn",type:"button",onclick:()=>spil(nf.id,false)},"↺ Forfra") : null,
       t.filer.length===1? el("button",{class:"btn",type:"button",onclick:()=>{ markerSet(t.filer[0].id, !(filFrem(t.filer[0].id)||{}).set); visTitel(id); }}, (filFrem(t.filer[0].id)||{}).set? "✓ Set":"Markér som set") : null,
       el("button",{class:"btn",type:"button",onclick:()=>aabnRet(t)},"✎ Ret"));
@@ -411,6 +432,7 @@
       const undertekst = [p.set?"Set":(p.pos>20?"Nået til "+tid(p.pos):""), f.str>1e6? stoerrelse(f.str):""].filter(Boolean).join(" · ");
       boks.append(el("div",{class:"afsnit",onclick:()=>spil(f.id, p.pos>20 && !p.set)}, ab,
         el("div",{class:"atekst"}, el("div",{class:"anavn"}, f.navn), el("div",{class:"muted"}, undertekst || f.fil)),
+        el("button",{type:"button",class:"tjek",title:"Afspil på fjernsynet",onclick:e=>{ e.stopPropagation(); vaelgTv(f.id, p.pos>20&&!p.set? p.pos:0); }},"📺"),
         el("button",{type:"button",class:"tjek"+(p.set?" on":""),title:p.set?"Markér som ikke set":"Markér som set",onclick:e=>{ e.stopPropagation(); markerSet(f.id,!p.set); visTitel(t.id); }},"✓")));
     });
     return boks;
@@ -424,7 +446,8 @@
     if(location.hash.indexOf("#p/")!==0) history.pushState({p:1},"",location.pathname+location.search+(location.hash||"#")+"|p");
     const video=el("video",{controls:true,playsinline:true,"webkit-playsinline":true,autoplay:true,preload:"auto"});
     const titel = x.t.filer.length>1? visNavn(x.t)+" · "+x.f.navn : visNavn(x.t);
-    const top=el("div",{class:"atop"}, el("button",{class:"luk",type:"button","aria-label":"Luk",onclick:lukSpiller},"✕"), el("div",{class:"at"},titel));
+    const top=el("div",{class:"atop"}, el("button",{class:"luk",type:"button","aria-label":"Luk",onclick:lukSpiller},"✕"), el("div",{class:"at"},titel),
+      el("button",{class:"luk",type:"button",title:"Fortsæt på fjernsynet",onclick:()=>{ const pos=video.currentTime||0; video.pause(); vaelgTv(fid,pos,true); }},"📺"));
     a.append(video, top);
     spiller={fid, video, sidstGemt:0, start: fortsaet? ((filFrem(fid)||{}).pos||0) : 0};
     let rolT=null; const vaek=()=>{ a.classList.remove("rolig"); clearTimeout(rolT); rolT=setTimeout(()=>{ if(!video.paused) a.classList.add("rolig"); },2500); };
@@ -487,6 +510,108 @@
     sendFrem();
   }
 
+
+  // ================= 📺 SEND TIL TV =================
+  let tvAktiv = ls.get("bg_tvaktiv", null);   // {id, navn, fid}
+  let tvStatus = null, tvT=null, fjernAaben=false;
+  async function vaelgTv(fid, start, fraSpiller){
+    const liste=el("div",null,el("div",{class:"muted"},"Finder fjernsyn …"));
+    visDialog("📺 Afspil på fjernsynet", liste);
+    try{
+      const r=await api("/api/biograf/tv"); const j=await r.json(); liste.innerHTML="";
+      if(!j.tv.length){ liste.append(el("div",{class:"muted"},"Der er ingen tændte Chromecasts/fjernsyn lige nu. Tænd fjernsynet og prøv igen.")); return; }
+      const sidst=ls.get("bg_tv",null);
+      const tvs=j.tv.slice().sort((a,b)=>(b.id===sidst)-(a.id===sidst));
+      const x=filMap[fid];
+      liste.append(el("div",{class:"muted",style:{marginBottom:"6px"}}, (x? (x.t.filer.length>1? visNavn(x.t)+" · "+x.f.navn : visNavn(x.t)) : "")+(start>20?" – fortsætter fra "+tid(start):"")));
+      for(const t of tvs) liste.append(el("div",{class:"tvvalg",onclick:()=>sendTilTv(t,fid,start,fraSpiller)},
+        el("span",{class:"ikon"},"📺"), el("div",null, el("div",{style:{fontWeight:600}},t.navn), el("div",{class:"muted"}, t.state==="off"?"Slukket – tændes":t.state==="playing"?"Spiller noget andet":"Klar")),
+        t.id===sidst? el("span",{class:"muted",style:{marginLeft:"auto"}},"Sidst brugt") : null));
+    }catch(e){ liste.innerHTML=""; liste.append(el("div",{class:"muted"}, e.login?"Du skal logge ind først.":"Kunne ikke hente listen over fjernsyn.")); }
+  }
+  async function sendTilTv(t, fid, start, fraSpiller){
+    toast("Sender til "+t.navn+" …");
+    try{
+      const r=await api("/api/biograf/tv/afspil",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({tv:t.id,fid,start:start||0})});
+      if(!r.ok){ const j=await r.json().catch(()=>({})); toast(j.message||"Kunne ikke sende til fjernsynet"); return; }
+      ls.set("bg_tv",t.id);
+      tvAktiv={id:t.id,navn:t.navn,fid}; ls.set("bg_tvaktiv",tvAktiv); tvStatus={aktiv:true,state:"buffering",pos:start||0,dur:0,fid};
+      lukDialog(); if(fraSpiller) lukSpiller();
+      aabnFjern(); planTv(1500);
+    }catch(e){ toast(e.login?"Du skal logge ind først":"Kunne ikke sende til fjernsynet"); }
+  }
+  async function tvStyr(handling, pos){
+    if(!tvAktiv) return;
+    try{
+      const r=await api("/api/biograf/tv/styr",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({tv:tvAktiv.id,handling,pos})});
+      if(r.ok){ const j=await r.json(); if(handling!=="stop") { tvStatus=Object.assign({},tvStatus,j); } }
+      else toast("Fjernsynet svarede ikke");
+    }catch(e){ toast("Fjernsynet svarede ikke"); }
+    if(handling==="stop"){ tvSlut(); return; }
+    tegnTv(); planTv(800);
+  }
+  function tvSlut(){ tvAktiv=null; tvStatus=null; ls.set("bg_tvaktiv",null); clearTimeout(tvT); if(fjernAaben) lukDialog(); fjernAaben=false; tegnTv(); hentFrem().then(()=>{ if(aabenTitel) visTitel(aabenTitel); else render(); }).catch(()=>{}); }
+  let tvMistet=0;
+  async function pollTv(){
+    if(!tvAktiv) return;
+    try{
+      const r=await api("/api/biograf/tv/status?tv="+encodeURIComponent(tvAktiv.id)); const j=await r.json();
+      if(j.aktiv){ tvMistet=0; tvStatus=j; if(j.fid && j.fid!==tvAktiv.fid){ tvAktiv.fid=j.fid; ls.set("bg_tvaktiv",tvAktiv); } }
+      else if(++tvMistet>=3){ tvSlut(); toast("Afspilningen på fjernsynet er slut"); return; }
+    }catch(e){}
+    tegnTv(); planTv(fjernAaben?2000:10000);
+  }
+  function planTv(ms){ clearTimeout(tvT); if(tvAktiv && !document.hidden) tvT=setTimeout(pollTv, ms); }
+  function tvPos(){ return tvStatus&&tvStatus.pos!=null? tvStatus.pos : 0; }
+  let fjernDele=null, slider_traek=false;
+  function tegnTv(){
+    const bar=$("tvbar");
+    document.body.classList.toggle("tvaktiv", !!tvAktiv && !fjernAaben);
+    if(!tvAktiv){ bar.classList.add("hidden"); return; }
+    const x=filMap[tvAktiv.fid]; const titel = x? (x.t.filer.length>1? visNavn(x.t)+" · "+x.f.navn : visNavn(x.t)) : "Film";
+    const dur=(tvStatus&&tvStatus.dur)||0, pos=tvPos(), spiller=tvStatus&&tvStatus.state==="playing";
+    bar.innerHTML="";
+    bar.classList.toggle("hidden", fjernAaben);
+    bar.onclick=()=>aabnFjern();
+    bar.append(el("span",{style:{fontSize:"22px"}},"📺"),
+      el("div",{class:"tt"}, el("div",{style:{fontWeight:600}},titel), el("div",{class:"muted"},tvAktiv.navn+(dur?" · "+tid(pos)+" / "+tid(dur):"")), el("div",{class:"tbar"},el("i",{style:{width:(dur?pos/dur*100:0)+"%"}}))),
+      el("button",{class:"btn lille",type:"button",onclick:e=>{ e.stopPropagation(); tvStyr(spiller?"pause":"play"); }}, spiller?"⏸":"▶"));
+    if(fjernAaben && fjernDele){
+      fjernDele.titel.textContent=titel;
+      fjernDele.status.textContent = tvAktiv.navn+" · "+({playing:"Spiller",paused:"Pause",buffering:"Indlæser …",idle:"Venter",off:"Slukket"}[tvStatus&&tvStatus.state]||"Forbinder …");
+      if(!slider_traek){ fjernDele.slider.max=String(Math.max(1,Math.round(dur))); fjernDele.slider.value=String(Math.round(pos)); }
+      fjernDele.nu.textContent=tid(slider_traek? +fjernDele.slider.value : pos); fjernDele.ialt.textContent=dur?tid(dur):"--:--";
+      fjernDele.pp.textContent=spiller?"⏸":"▶";
+      if(x && fjernDele.billede.dataset.src!==(x.t.poster||"")){ const src=x.t.poster||""; fjernDele.billede.dataset.src=src; if(src) fjernDele.billede.src=src; fjernDele.billede.classList.toggle("hidden",!src); }
+      const n = x && x.t.type!=="film" ? x.t.filer[x.t.filer.findIndex(f=>f.id===x.f.id)+1] : null;
+      fjernDele.naeste.classList.toggle("hidden", !n); fjernDele.naeste.onclick=()=>n&&sendTilTv({id:tvAktiv.id,navn:tvAktiv.navn},n.id,0);
+    }
+  }
+  function aabnFjern(){
+    if(!tvAktiv) return;
+    const slider=el("input",{type:"range",min:"0",max:"1",value:"0",step:"1"});
+    slider.addEventListener("input",()=>{ slider_traek=true; fjernDele.nu.textContent=tid(+slider.value); });
+    slider.addEventListener("change",()=>{ slider_traek=false; const p=+slider.value; tvStatus=Object.assign({},tvStatus,{pos:p}); tvStyr("seek",p); });
+    fjernDele={ slider, titel:el("div",{class:"ft"}), status:el("div",{class:"muted"}), nu:el("span"), ialt:el("span"), pp:el("button",{class:"btn stor",type:"button",onclick:()=>tvStyr(tvStatus&&tvStatus.state==="playing"?"pause":"play")},"⏸"),
+      billede:el("img",{alt:"",class:"hidden",onerror:e=>e.target.classList.add("hidden")}), naeste:el("button",{class:"btn lille hidden",type:"button"},"⏭ Næste afsnit") };
+    const spring=s=>{ const p=Math.max(0,tvPos()+s); tvStatus=Object.assign({},tvStatus,{pos:p}); tvStyr("seek",p); };
+    visDialog("📺 Fjernbetjening",
+      el("div",{class:"fjern"}, fjernDele.billede, fjernDele.titel, fjernDele.status, slider, el("div",{class:"tider"},fjernDele.nu,fjernDele.ialt),
+        el("div",{class:"fknapper"}, el("button",{class:"btn",type:"button",onclick:()=>spring(-10)},"⏪ 10"), fjernDele.pp, el("button",{class:"btn",type:"button",onclick:()=>spring(30)},"30 ⏩")),
+        el("div",{class:"knapper",style:{justifyContent:"center"}}, fjernDele.naeste, el("button",{class:"btn lille",type:"button",onclick:()=>{ if(confirm("Stop afspilningen på fjernsynet?")) tvStyr("stop"); }},"⏹ Stop"))),
+      el("div",{class:"muted",style:{textAlign:"center",marginTop:"8px"}},"Du kan godt lukke appen – filmen spiller videre, og Biograf husker hvor langt du er nået."));
+    fjernAaben=true;
+    tegnTv(); planTv(300);
+  }
+  async function hentTvAktive(){
+    try{ const r=await api("/api/biograf/tv"); if(!r.ok) return; const j=await r.json();
+      const a=(j.aktive||[])[0];
+      if(a){ const tvnavn=(j.tv.find(t=>t.id===a.id)||{}).navn||a.tv||"Fjernsyn"; tvAktiv={id:a.id,navn:tvnavn,fid:a.fid}; tvStatus=a; ls.set("bg_tvaktiv",tvAktiv); }
+      else if(tvAktiv){ tvAktiv=null; tvStatus=null; ls.set("bg_tvaktiv",null); }
+      tegnTv(); planTv(10000);
+    }catch(e){}
+  }
+
   // ================= FREMGANG =================
   function saetFrem(fid, v){
     const r=Object.assign({}, v, {t:Date.now()});
@@ -547,12 +672,13 @@
 
   // ================= INDSTILLINGER =================
   function visDialog(titel, ...indhold){
+    if(fjernAaben){ fjernAaben=false; fjernDele=null; }
     const d=$("dialog"); d.innerHTML="";
     const boks=el("div",{class:"dboks"}, el("h2",null,titel, el("button",{class:"x",type:"button",onclick:lukDialog},"✕")), ...indhold);
     d.append(boks); d.classList.remove("hidden");
     d.onclick=e=>{ if(e.target===d) lukDialog(); };
   }
-  function lukDialog(){ $("dialog").classList.add("hidden"); $("dialog").innerHTML=""; }
+  function lukDialog(){ $("dialog").classList.add("hidden"); $("dialog").innerHTML=""; if(fjernAaben){ fjernAaben=false; fjernDele=null; tegnTv(); planTv(10000); } }
   async function aabnIndst(){
     await hentStatus();
     const s=status||{}, ss=s.status||{};
@@ -725,8 +851,9 @@
   (async()=>{
     await handleLoginReturn();
     opdater();
+    tegnTv(); hentTvAktive();
     window.addEventListener("online",()=>opdater());
-    document.addEventListener("visibilitychange",()=>{ if(!document.hidden){ opdater(); } else { if(spiller) gemPos(); sendFrem(); } });
+    document.addEventListener("visibilitychange",()=>{ if(!document.hidden){ opdater(); if(tvAktiv) planTv(300); } else { if(spiller) gemPos(); sendFrem(); } });
     window.addEventListener("pagehide",()=>{ if(spiller) gemPos(); });
   })();
 })();

@@ -8,6 +8,7 @@ Film og serier fra NAS'en – med covers, beskrivelser og afspilning på telefon
 - **✎ Ret**: vælg selv den rigtige film i TMDB, hvis den automatiske gæt var forkert.
 - **Afspilning direkte i appen** (MP4). Formater browseren ikke kan afspille, kan åbnes i VLC.
 - **Fortsæt hvor du slap** – pr. bruger. Hver person logger ind med sin egen Home Assistant-bruger. Næste afsnit starter automatisk.
+- **📺 Send til TV**: afspil på en Chromecast via Home Assistant – telefonen bliver fjernbetjening, og næste afsnit starter af sig selv.
 - **Søg** i titler, skuespillere og instruktører.
 
 NAS'en gennemgås ved opstart og hver 6. time.

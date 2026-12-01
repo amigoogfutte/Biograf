@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Biograf",
+        "description": "Film og serier fra NAS'en med covers, beskrivelser og afspilning på telefon og PC. Appen findes i sidemenuen under Biograf – filmmappe og TMDB-nøgle vælges under ⚙️ i appen."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Biograf er allerede sat op."
+    }
+  }
+}

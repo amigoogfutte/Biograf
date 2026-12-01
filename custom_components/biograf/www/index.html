@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Biograf">
+<meta name="theme-color" content="#0d0f14">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Biograf</title>
+<style>
+  :root{
+    --bg:#0d0f14; --panel:#171a22; --panel2:#1f2330; --line:#2a2f3d; --txt:#eef0f4; --muted:#98a1b3;
+    --gold:#f5b301; --gold2:#ffcf4a; --rod:#ff5d5d; --groen:#3ecf8e;
+    --top:env(safe-area-inset-top,0px); --bund:env(safe-area-inset-bottom,0px);
+    --kort:118px;
+  }
+  @media (min-width:700px){ :root{ --kort:150px; } }
+  @media (min-width:1300px){ :root{ --kort:170px; } }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body{ margin:0; background:var(--bg); color:var(--txt); font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; }
+  body{ min-height:100vh; padding-bottom:calc(30px + var(--bund)); }
+  button{ font:inherit; color:inherit; }
+  a{ color:var(--gold2); }
+  .hidden{ display:none !important; }
+  .muted{ color:var(--muted); font-size:13px; }
+
+  /* ---------- top ---------- */
+  header{ position:sticky; top:0; z-index:20; background:rgba(13,15,20,.92); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px);
+          padding:calc(10px + var(--top)) 14px 8px; border-bottom:1px solid #1a1e28; }
+  .toprow{ display:flex; gap:10px; align-items:center; }
+  .logo{ font-weight:800; font-size:20px; letter-spacing:.3px; white-space:nowrap; cursor:pointer; user-select:none; }
+  .logo span{ color:var(--gold); }
+  .soeg{ flex:1; position:relative; }
+  .soeg input, .soeg input[type=search]{ width:100%; background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:12px; padding:9px 34px 9px 34px; font:inherit; outline:none; }
+  .soeg input:focus{ border-color:var(--gold); }
+  .soeg .ik{ position:absolute; left:11px; top:50%; transform:translateY(-50%); opacity:.6; pointer-events:none; }
+  .soeg .ryd{ position:absolute; right:6px; top:50%; transform:translateY(-50%); background:none; border:0; opacity:.7; cursor:pointer; padding:6px; }
+  .ikonknap{ background:var(--panel); border:1px solid var(--line); border-radius:12px; width:40px; height:40px; cursor:pointer; font-size:18px; flex:none; }
+  .chips{ display:flex; gap:7px; overflow-x:auto; padding:10px 0 2px; scrollbar-width:none; }
+  .chips::-webkit-scrollbar{ display:none; }
+  .chip{ flex:none; background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:6px 13px; cursor:pointer; white-space:nowrap; font-size:14px; }
+  .chip[aria-pressed="true"]{ background:var(--gold); color:#15120a; border-color:var(--gold); font-weight:600; }
+  .chip .n{ opacity:.6; font-size:12px; margin-left:4px; }
+
+  #syncBar{ margin:10px 14px 0; padding:10px 12px; border-radius:12px; background:#3a2a10; color:#ffd98a; cursor:pointer; font-size:14px; }
+  #syncBar.error{ background:#3b1717; color:#ffb4b4; }
+
+  main{ padding:6px 0 0; }
+  .banner{ margin:12px 14px; padding:14px; border-radius:14px; background:var(--panel); border:1px solid var(--line); }
+  .banner h3{ margin:0 0 6px; font-size:16px; }
+  .banner p{ margin:4px 0; color:var(--muted); font-size:14px; }
+
+  /* ---------- rækker og kort ---------- */
+  .raekke{ margin:14px 0 4px; }
+  .raekke h2{ display:flex; align-items:baseline; justify-content:space-between; font-size:17px; margin:0 14px 8px; }
+  .raekke h2 button{ background:none; border:0; color:var(--gold2); cursor:pointer; font-size:14px; padding:0; }
+  .rul{ display:flex; gap:10px; overflow-x:auto; padding:2px 14px 8px; scroll-snap-type:x proximity; scrollbar-width:thin; }
+  .rul .kort{ width:var(--kort); flex:none; scroll-snap-align:start; }
+  .gitter{ display:grid; grid-template-columns:repeat(auto-fill,minmax(var(--kort),1fr)); gap:14px 10px; padding:6px 14px; }
+  .kort{ cursor:pointer; position:relative; }
+  .kort .billede{ position:relative; aspect-ratio:2/3; border-radius:10px; overflow:hidden; background:var(--panel2); box-shadow:0 3px 10px rgba(0,0,0,.35); transition:transform .15s; }
+  .kort:hover .billede{ transform:scale(1.03); }
+  .kort img{ width:100%; height:100%; object-fit:cover; display:block; }
+  .kort img.thumb{ object-position:center; filter:saturate(.9); }
+  .ingenbillede{ position:absolute; inset:0; display:flex; align-items:flex-end; padding:10px; font-weight:700; font-size:14px; line-height:1.2; text-shadow:0 1px 3px rgba(0,0,0,.6); }
+  .thumbnavn{ position:absolute; left:0; right:0; bottom:0; padding:22px 8px 8px; font-weight:700; font-size:13px; line-height:1.2; background:linear-gradient(transparent,rgba(0,0,0,.85)); }
+  .kort .titel{ font-size:13px; margin-top:6px; line-height:1.25; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .kort .under{ font-size:12px; color:var(--muted); }
+  .maerke{ position:absolute; top:6px; right:6px; background:rgba(0,0,0,.7); border-radius:8px; padding:2px 7px; font-size:11px; font-weight:600; }
+  .maerke.set{ background:var(--groen); color:#062; }
+  .bar{ position:absolute; left:0; right:0; bottom:0; height:4px; background:rgba(255,255,255,.2); }
+  .bar i{ display:block; height:100%; background:var(--gold); }
+  .tom{ padding:40px 20px; text-align:center; color:var(--muted); }
+  .sortering{ display:flex; gap:8px; align-items:center; padding:10px 14px 0; flex-wrap:wrap; }
+  .sortering h1{ font-size:20px; margin:0 auto 0 0; }
+  select, input[type=text], input[type=password], input[type=search]{ background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:10px; padding:8px 10px; font:inherit; }
+
+  /* ---------- detaljer ---------- */
+  .lag{ position:fixed; inset:0; z-index:40; background:var(--bg); overflow-y:auto; -webkit-overflow-scrolling:touch; }
+  .luk{ position:fixed; top:calc(10px + var(--top)); left:12px; z-index:45; width:40px; height:40px; border-radius:50%; border:0; background:rgba(0,0,0,.6); color:#fff; font-size:20px; cursor:pointer; backdrop-filter:blur(6px); }
+  .hero{ position:relative; min-height:230px; background:#000 center/cover no-repeat; }
+  .hero::after{ content:""; position:absolute; inset:0; background:linear-gradient(180deg,rgba(13,15,20,.15) 0%,rgba(13,15,20,.55) 55%,var(--bg) 100%); }
+  .hero.uden{ min-height:calc(70px + var(--top)); }
+  .dtop{ position:relative; z-index:2; display:flex; gap:16px; padding:0 16px; margin-top:-120px; align-items:flex-end; }
+  .hero.uden + .dtop{ margin-top:0; }
+  .dposter{ width:120px; flex:none; aspect-ratio:2/3; border-radius:12px; overflow:hidden; box-shadow:0 8px 24px rgba(0,0,0,.6); background:var(--panel2); position:relative; }
+  .dposter img{ width:100%; height:100%; object-fit:cover; }
+  @media (min-width:700px){ .dposter{ width:180px; } .hero{ min-height:340px; } .dtop{ margin-top:-170px; } }
+  .dtitel h1{ margin:0; font-size:24px; line-height:1.15; }
+  .dtitel .org{ color:var(--muted); font-size:14px; margin-top:2px; }
+  .meta{ display:flex; flex-wrap:wrap; gap:6px 12px; color:var(--muted); font-size:14px; margin-top:8px; }
+  .meta b{ color:var(--gold2); font-weight:600; }
+  .dkrop{ padding:16px; max-width:900px; }
+  .knapper{ display:flex; gap:10px; flex-wrap:wrap; margin:4px 0 16px; }
+  .btn{ border:1px solid var(--line); background:var(--panel2); border-radius:12px; padding:11px 16px; cursor:pointer; font-weight:600; }
+  .btn.primaer{ background:var(--gold); color:#15120a; border-color:var(--gold); font-size:16px; padding:12px 22px; }
+  .btn.lille{ padding:7px 12px; font-size:14px; font-weight:500; }
+  .btn:disabled{ opacity:.5; cursor:default; }
+  .handling{ font-size:15px; line-height:1.55; margin:0 0 14px; }
+  .folk{ font-size:14px; color:var(--muted); margin:4px 0; }
+  .folk b{ color:var(--txt); font-weight:600; }
+  .fremgangstekst{ font-size:13px; color:var(--gold2); margin:-6px 0 12px; }
+  .saesoner{ display:flex; gap:7px; overflow-x:auto; margin:18px 0 10px; }
+  .afsnit{ display:flex; gap:12px; align-items:center; padding:9px 0; border-bottom:1px solid #1d212c; cursor:pointer; }
+  .afsnit:hover .anavn{ color:var(--gold2); }
+  .afsnit .ab{ position:relative; width:120px; flex:none; aspect-ratio:16/9; border-radius:8px; overflow:hidden; background:var(--panel2); display:flex; align-items:center; justify-content:center; color:var(--muted); font-weight:700; }
+  .afsnit .ab img{ width:100%; height:100%; object-fit:cover; position:absolute; inset:0; }
+  .afsnit .ab .spil{ position:relative; z-index:1; font-size:20px; text-shadow:0 1px 4px #000; }
+  .afsnit .atekst{ flex:1; min-width:0; }
+  .anavn{ font-weight:600; font-size:14px; }
+  .afsnit .muted{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .afsnit .tjek{ background:none; border:1px solid var(--line); border-radius:50%; width:32px; height:32px; cursor:pointer; flex:none; font-size:14px; }
+  .afsnit .tjek.on{ background:var(--groen); border-color:var(--groen); color:#062; }
+
+  /* ---------- afspiller ---------- */
+  #afspiller{ position:fixed; inset:0; z-index:60; background:#000; display:flex; flex-direction:column; }
+  #afspiller video{ flex:1; width:100%; min-height:0; background:#000; }
+  .atop{ position:absolute; top:0; left:0; right:0; z-index:2; display:flex; align-items:center; gap:10px; padding:calc(10px + var(--top)) 12px 18px; background:linear-gradient(rgba(0,0,0,.75),transparent); transition:opacity .3s; }
+  .atop .luk{ position:static; }
+  .atop .at{ font-weight:600; flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #afspiller.rolig .atop{ opacity:0; pointer-events:none; }
+  .afejl{ position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:30px; text-align:center; background:rgba(0,0,0,.85); z-index:3; }
+  .naeste{ position:absolute; right:16px; bottom:calc(80px + var(--bund)); z-index:3; background:rgba(20,20,20,.92); border:1px solid #333; border-radius:14px; padding:12px 14px; display:flex; gap:10px; align-items:center; }
+
+  /* ---------- dialoger ---------- */
+  .dialog{ position:fixed; inset:0; z-index:70; background:rgba(0,0,0,.6); display:flex; align-items:flex-end; justify-content:center; }
+  @media (min-width:700px){ .dialog{ align-items:center; } }
+  .dboks{ background:var(--panel); width:100%; max-width:620px; max-height:92vh; overflow-y:auto; border-radius:18px 18px 0 0; padding:18px 18px calc(18px + var(--bund)); }
+  @media (min-width:700px){ .dboks{ border-radius:18px; } }
+  .dboks h2{ margin:0 0 12px; font-size:19px; display:flex; justify-content:space-between; align-items:center; }
+  .dboks h3{ font-size:15px; margin:18px 0 6px; }
+  .dboks .x{ background:none; border:0; font-size:22px; cursor:pointer; color:var(--muted); }
+  .felt{ display:flex; gap:8px; margin:6px 0; }
+  .felt input, .felt select{ flex:1; min-width:0; }
+  .resultat{ display:flex; gap:10px; align-items:center; padding:8px; border-radius:10px; cursor:pointer; }
+  .resultat:hover{ background:var(--panel2); }
+  .resultat img, .resultat .ph{ width:46px; height:69px; object-fit:cover; border-radius:6px; background:var(--panel2); flex:none; }
+  .statusgrid{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .stat{ background:var(--panel2); border-radius:12px; padding:10px 12px; }
+  .stat b{ display:block; font-size:20px; }
+  .progress{ height:6px; background:var(--panel2); border-radius:3px; overflow:hidden; margin:6px 0; }
+  .progress i{ display:block; height:100%; background:var(--gold); transition:width .4s; }
+  ol.trin{ padding-left:20px; margin:6px 0; color:var(--muted); font-size:14px; }
+  ol.trin li{ margin:4px 0; }
+  code{ background:var(--panel2); padding:1px 5px; border-radius:5px; font-size:13px; }
+
+  #toast{ position:fixed; left:50%; bottom:calc(24px + var(--bund)); transform:translateX(-50%); background:#2a2f3d; padding:10px 16px; border-radius:12px; z-index:90; box-shadow:0 6px 20px rgba(0,0,0,.5); font-size:14px; max-width:90vw; transition:opacity .25s; }
+</style>
+</head>
+<body>
+<header>
+  <div class="toprow">
+    <div class="logo" id="logo">🎬 Bio<span>graf</span></div>
+    <div class="soeg"><span class="ik">🔍</span><input id="soeg" type="search" placeholder="Søg film, serier, skuespillere …" autocomplete="off"><button class="ryd hidden" id="ryd" aria-label="Ryd">✕</button></div>
+    <button class="ikonknap" id="indstKnap" aria-label="Indstillinger">⚙️</button>
+  </div>
+  <div class="chips" id="chips"></div>
+</header>
+<div id="syncBar" class="hidden"></div>
+<main id="main"></main>
+
+<div id="detalje" class="lag hidden"></div>
+<div id="afspiller" class="hidden"></div>
+<div id="dialog" class="dialog hidden"></div>
+<div id="toast" class="hidden"></div>
+
+<script>
+(function(){
+  "use strict";
+  const VERSION = "1.0.0";
+  const $ = id => document.getElementById(id);
+  const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
+  function el(tag, attrs, ...kids){
+    const e=document.createElement(tag);
+    if(attrs) for(const [k,v] of Object.entries(attrs)){
+      if(v==null || v===false) continue;
+      if(k.startsWith("on")) e.addEventListener(k.slice(2), v);
+      else if(k==="style" && typeof v==="object") Object.assign(e.style, v);
+      else if(k==="html") e.innerHTML=v;
+      else e.setAttribute(k, v===true?"":v);
+    }
+    for(const k of kids.flat()){ if(k==null||k===false) continue; e.append(k.nodeType? k : document.createTextNode(String(k))); }
+    return e;
+  }
+  let toastT=null;
+  function toast(t){ const b=$("toast"); b.textContent=t; b.classList.remove("hidden"); b.style.opacity=1; clearTimeout(toastT); toastT=setTimeout(()=>{ b.style.opacity=0; setTimeout(()=>b.classList.add("hidden"),300); },2600); }
+  const tid = s => { s=Math.max(0,Math.floor(s||0)); const h=Math.floor(s/3600), m=Math.floor(s%3600/60), x=s%60; return (h? h+":"+String(m).padStart(2,"0") : m)+":"+String(x).padStart(2,"0"); };
+  const minutter = m => m>=60? Math.floor(m/60)+" t "+(m%60? (m%60)+" min":"") : m+" min";
+  const stoerrelse = b => b>1e9? (b/1e9).toFixed(1).replace(".",",")+" GB" : Math.round(b/1e6)+" MB";
+  const farve = s => { let h=0; for(const c of s) h=(h*31+c.charCodeAt(0))%360; return `linear-gradient(160deg,hsl(${h} 45% 32%),hsl(${(h+40)%360} 50% 14%))`; };
+  const fold = s => (s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/æ/g,"ae").replace(/ø/g,"o").replace(/å/g,"aa");
+
+  // ================= DATA =================
+  let bib = ls.get("bg_bib", null);           // {etag, titler, kategorier}
+  let fremgang = ls.get("bg_frem", {});       // {fid: {pos,dur,set,t}}
+  let ventende = ls.get("bg_vent", {});       // ændringer der ikke er sendt endnu
+  let status = ls.get("bg_status", null);
+  let mig = ls.get("bg_mig", null);
+  let titelMap = {}, filMap = {};
+  function indexer(){
+    titelMap={}; filMap={};
+    for(const t of (bib&&bib.titler)||[]){ titelMap[t.id]=t; for(const f of t.filer) filMap[f.id]={f,t}; t._s=fold([t.navn,t.info&&t.info.titel,t.info&&t.info.org,(t.info&&t.info.skuespillere||[]).join(" "),(t.info&&t.info.instruktoer||[]).join(" "),t.filer.length<40?t.filer.map(f=>f.navn).join(" "):""].join(" ")); }
+  }
+  indexer();
+
+  const visNavn = t => (t.info&&t.info.titel) || t.navn;
+  const billedeAf = t => t.poster || t.thumb || null;
+  function filFrem(fid){ return fremgang[fid]||null; }
+  function titelStatus(t){
+    // returnerer {set: alle set, igang: fil med fremgang, naeste: fil der skal ses nu, pct, t}
+    let sidst=null, antalSet=0;
+    for(const f of t.filer){ const p=filFrem(f.id); if(p&&p.set) antalSet++; if(p&&(!sidst||p.t>sidst.p.t)) sidst={f,p}; }
+    const alleSet = antalSet===t.filer.length;
+    let naeste=null, igang=null;
+    if(sidst && !sidst.p.set && sidst.p.pos>20){ igang=sidst.f; naeste=sidst.f; }
+    else if(sidst && t.filer.length>1){ const i=t.filer.indexOf(sidst.f); naeste=t.filer.slice(i+1).find(f=>!(filFrem(f.id)||{}).set) || t.filer.find(f=>!(filFrem(f.id)||{}).set) || null; }
+    if(!naeste) naeste = t.filer.find(f=>!(filFrem(f.id)||{}).set) || t.filer[0];
+    const p = igang && filFrem(igang.id);
+    return {alleSet, antalSet, igang, naeste, pct: p&&p.dur? Math.min(100,p.pos/p.dur*100):0, t: sidst? sidst.p.t:0};
+  }
+
+  // ================= VISNING =================
+  let filter = { kat:null, q:"", sort: ls.get("bg_sort","navn") };
+  function kortFor(t){
+    const st = titelStatus(t), src = billedeAf(t);
+    const b = el("div",{class:"billede"});
+    if(src){
+      const img=el("img",{src, loading:"lazy", alt:"", class: t.poster?"":"thumb"});
+      const tn = t.poster? null : el("div",{class:"thumbnavn"},visNavn(t));
+      img.onerror=()=>{ img.remove(); if(tn) tn.remove(); b.prepend(el("div",{class:"ingenbillede",style:{background:farve(t.navn)}},visNavn(t))); };
+      b.append(img);
+      if(tn) b.append(tn);
+    } else b.append(el("div",{class:"ingenbillede",style:{background:farve(t.navn)}},visNavn(t)));
+    if(st.alleSet) b.append(el("span",{class:"maerke set"},"✓ Set"));
+    else if(t.filer.length>1) b.append(el("span",{class:"maerke"}, t.type==="serie"? t.filer.length+" afsnit" : t.filer.length+" dele"));
+    if(st.igang) b.append(el("div",{class:"bar"},el("i",{style:{width:st.pct+"%"}})));
+    const under = t.info&&t.info.aar ? t.info.aar+(t.info.aarTil?"–"+t.info.aarTil:"") : (st.igang && t.filer.length>1? st.igang.navn : "");
+    return el("div",{class:"kort", onclick:()=>aabnTitel(t.id)}, b, el("div",{class:"titel"},visNavn(t)), under? el("div",{class:"under"},under):null);
+  }
+  function raekke(titel, liste, seAlle){
+    if(!liste.length) return null;
+    return el("section",{class:"raekke"},
+      el("h2",null, titel, seAlle? el("button",{type:"button",onclick:seAlle},"Se alle ›"):null),
+      el("div",{class:"rul"}, liste.slice(0,30).map(kortFor)));
+  }
+  function sorter(liste){
+    const s=filter.sort, k=(a,b)=>visNavn(a).localeCompare(visNavn(b),"da",{numeric:true});
+    if(s==="nyeste") return liste.slice().sort((a,b)=>b.tilfoejet-a.tilfoejet);
+    if(s==="aar") return liste.slice().sort((a,b)=>((b.info&&b.info.aar)||0)-((a.info&&a.info.aar)||0)||k(a,b));
+    if(s==="score") return liste.slice().sort((a,b)=>((b.info&&b.info.score)||0)-((a.info&&a.info.score)||0)||k(a,b));
+    return liste.slice().sort(k);
+  }
+  function sortVaelger(){
+    return el("select",{onchange:e=>{ filter.sort=e.target.value; ls.set("bg_sort",filter.sort); render(); }},
+      [["navn","A–Å"],["nyeste","Nyeste på NAS'en"],["aar","Udgivelsesår"],["score","Bedømmelse"]].map(([v,t])=>el("option",{value:v,selected:filter.sort===v},t)));
+  }
+
+  function renderChips(){
+    const c=$("chips"); c.innerHTML="";
+    const kats=(bib&&bib.kategorier)||[];
+    c.append(el("button",{class:"chip",type:"button","aria-pressed":String(!filter.kat), onclick:()=>gaaTil("")},"Alle"));
+    c.append(el("button",{class:"chip",type:"button","aria-pressed":String(filter.kat==="__fortsaet"), onclick:()=>gaaTil("#k/__fortsaet")},"▶ Fortsæt"));
+    for(const k of kats) c.append(el("button",{class:"chip",type:"button","aria-pressed":String(filter.kat===k.navn), onclick:()=>gaaTil("#k/"+encodeURIComponent(k.navn))}, k.navn, el("span",{class:"n"},k.antal)));
+  }
+
+  function fortsaetListe(){
+    return Object.values(titelMap).map(t=>({t,st:titelStatus(t)})).filter(x=>x.st.t && !x.st.alleSet && (x.st.igang || x.st.antalSet>0)).sort((a,b)=>b.st.t-a.st.t).map(x=>x.t);
+  }
+
+  function banners(){
+    const ud=[];
+    if(!status) return ud;
+    if(!status.stiFindes){
+      ud.push(el("div",{class:"banner"}, el("h3",null,"📁 Filmmappen er ikke fundet"),
+        el("p",null,"Biograf leder efter filmene i ", el("code",null,status.sti||"?"), ". NAS'en skal tilføjes som netværkslager i Home Assistant først."),
+        el("button",{class:"btn lille",type:"button",onclick:()=>aabnIndst()},"Sådan gør du")));
+    } else if(status.fejl){
+      ud.push(el("div",{class:"banner"}, el("h3",null,"⚠️ Problem med filmmappen"), el("p",null,status.fejl)));
+    }
+    if(status.stiFindes && !status.harTmdb){
+      ud.push(el("div",{class:"banner"}, el("h3",null,"🖼️ Covers og beskrivelser"),
+        el("p",null, status.admin? "Indtast din TMDB-nøgle under ⚙️, så henter Biograf covers, handling, skuespillere osv. til alle film." : "En administrator skal indtaste en TMDB-nøgle under ⚙️, før der kommer covers og beskrivelser."),
+        status.admin? el("button",{class:"btn lille",type:"button",onclick:()=>aabnIndst()},"Indtast nøgle") : null));
+    }
+    const s=status.status||{};
+    if(s.scanner) ud.push(el("div",{class:"banner"},el("h3",null,"🔎 Gennemgår NAS'en …"),el("p",null,"Det tager typisk under et minut.")));
+    else if(s.tmdb && s.tmdbIalt) ud.push(el("div",{class:"banner"},el("h3",null,`🖼️ Henter covers og beskrivelser … ${s.tmdbFaerdig} af ${s.tmdbIalt}`),
+      el("div",{class:"progress"},el("i",{style:{width:(s.tmdbFaerdig/s.tmdbIalt*100)+"%"}})), el("p",null,"Du kan godt bruge appen imens – billederne dukker op hen ad vejen.")));
+    if(s.tmdbFejl) ud.push(el("div",{class:"banner"},el("h3",null,"⚠️ TMDB"),el("p",null,s.tmdbFejl)));
+    return ud;
+  }
+
+  function render(){
+    renderChips();
+    const m=$("main"); m.innerHTML="";
+    m.append(...banners());
+    const alle=Object.values(titelMap);
+    if(!alle.length){
+      if(status && status.stiFindes && !(status.status||{}).scanner) m.append(el("div",{class:"tom"},"Der er ikke fundet nogen film endnu. Tryk ⚙️ → Scan NAS'en igen."));
+      else if(!status) m.append(el("div",{class:"tom"},"Henter …"));
+      return;
+    }
+    if(filter.q){
+      const ord=fold(filter.q).split(/\s+/).filter(Boolean);
+      const res=sorter(alle.filter(t=>ord.every(o=>t._s.includes(o))));
+      m.append(el("div",{class:"sortering"},el("h1",null,`Søgning: ${res.length} fundet`),sortVaelger()));
+      m.append(res.length? el("div",{class:"gitter"},res.map(kortFor)) : el("div",{class:"tom"},"Ingen film eller serier matcher “"+filter.q+"”"));
+      return;
+    }
+    if(filter.kat==="__fortsaet"){
+      const l=fortsaetListe();
+      m.append(el("div",{class:"sortering"},el("h1",null,"Fortsæt med at se")));
+      m.append(l.length? el("div",{class:"gitter"},l.map(kortFor)) : el("div",{class:"tom"},"Du er ikke i gang med noget endnu."));
+      return;
+    }
+    if(filter.kat){
+      const l=sorter(alle.filter(t=>t.kategori===filter.kat));
+      m.append(el("div",{class:"sortering"},el("h1",null,filter.kat),sortVaelger()));
+      m.append(el("div",{class:"gitter"},l.map(kortFor)));
+      return;
+    }
+    const tilfoej=x=>{ if(x) m.append(x); };
+    tilfoej(raekke("Fortsæt med at se", fortsaetListe(), ()=>gaaTil("#k/__fortsaet")));
+    tilfoej(raekke("Nyligt tilføjet", alle.slice().sort((a,b)=>b.tilfoejet-a.tilfoejet), ()=>{ filter.sort="nyeste"; ls.set("bg_sort","nyeste"); gaaTil(""); filter.kat=null; visAlle(); }));
+    for(const k of (bib.kategorier||[])){
+      const l=alle.filter(t=>t.kategori===k.navn);
+      const blandet = l.slice().sort((a,b)=>(b.poster?1:0)-(a.poster?1:0) || b.tilfoejet-a.tilfoejet);
+      tilfoej(raekke(k.navn, blandet, ()=>gaaTil("#k/"+encodeURIComponent(k.navn))));
+    }
+  }
+  function visAlle(){
+    const m=$("main"); m.innerHTML="";
+    const l=sorter(Object.values(titelMap));
+    m.append(el("div",{class:"sortering"},el("h1",null,"Alle film og serier"),sortVaelger()));
+    m.append(el("div",{class:"gitter"},l.map(kortFor)));
+  }
+
+  // ================= DETALJER =================
+  let aabenTitel=null, valgtSaeson=null;
+  function aabnTitel(id){ gaaTil("#t/"+id); }
+  function visTitel(id){
+    const t=titelMap[id]; const d=$("detalje");
+    if(!t){ d.classList.add("hidden"); return; }
+    if(aabenTitel!==id){ valgtSaeson=null; d.scrollTop=0; }
+    aabenTitel=id;
+    document.body.style.overflow="hidden";
+    d.classList.remove("hidden"); d.innerHTML="";
+    const i=t.info||{}, st=titelStatus(t);
+    d.append(el("button",{class:"luk",type:"button","aria-label":"Tilbage",onclick:()=>history.length>1? history.back() : gaaTil("")},"←"));
+    const hero=el("div",{class:"hero"+(t.baggrund?"":" uden")}); if(t.baggrund) hero.style.backgroundImage=`url("${t.baggrund}")`;
+    d.append(hero);
+    const pb=el("div",{class:"dposter"});
+    const src=billedeAf(t);
+    const ingen=()=>el("div",{class:"ingenbillede",style:{background:farve(t.navn)}},visNavn(t));
+    if(src){ const im=el("img",{src,alt:""}); im.onerror=()=>{ im.remove(); pb.append(ingen()); }; pb.append(im); } else pb.append(ingen());
+    const meta=[];
+    if(i.aar) meta.push(el("span",null, i.aar+(i.aarTil?"–"+i.aarTil:"")));
+    if(i.tid && t.type==="film") meta.push(el("span",null,minutter(i.tid)));
+    if(t.filer.length>1) meta.push(el("span",null,t.filer.length+(t.type==="serie"?" afsnit":" dele")));
+    if(i.score) meta.push(el("span",null,el("b",null,"★ "+String(i.score).replace(".",","))));
+    if(i.genrer&&i.genrer.length) meta.push(el("span",null,i.genrer.slice(0,3).join(", ")));
+    meta.push(el("span",null,"📁 "+t.kategori));
+    d.append(el("div",{class:"dtop"}, pb, el("div",{class:"dtitel"}, el("h1",null,visNavn(t)),
+      (i.org && i.org!==visNavn(t))? el("div",{class:"org"},i.org):null,
+      (i.titel && fold(i.titel)!==fold(t.navn))? el("div",{class:"org"},"På NAS'en: "+t.navn):null,
+      el("div",{class:"meta"},meta))));
+    const krop=el("div",{class:"dkrop"});
+    // knapper
+    const nf=st.naeste, np=nf&&filFrem(nf.id);
+    const fortsaet = np && !np.set && np.pos>20;
+    const spilTekst = fortsaet? "▶ Fortsæt" : (t.filer.length>1 && st.antalSet>0? "▶ Afspil næste" : "▶ Afspil");
+    const kn=el("div",{class:"knapper"},
+      el("button",{class:"btn primaer",type:"button",onclick:()=>spil(nf.id, fortsaet)}, spilTekst),
+      fortsaet? el("button",{class:"btn",type:"button",onclick:()=>spil(nf.id,false)},"↺ Forfra") : null,
+      t.filer.length===1? el("button",{class:"btn",type:"button",onclick:()=>{ markerSet(t.filer[0].id, !(filFrem(t.filer[0].id)||{}).set); visTitel(id); }}, (filFrem(t.filer[0].id)||{}).set? "✓ Set":"Markér som set") : null,
+      el("button",{class:"btn",type:"button",onclick:()=>aabnRet(t)},"✎ Ret"));
+    krop.append(kn);
+    if(fortsaet) krop.append(el("div",{class:"fremgangstekst"}, (t.filer.length>1? nf.navn+" · ":"")+"Du er nået til "+tid(np.pos)+(np.dur?" af "+tid(np.dur):"")));
+    else if(t.filer.length>1 && st.antalSet>0 && nf) krop.append(el("div",{class:"fremgangstekst"},"Næste: "+nf.navn));
+    if(i.handling) krop.append(el("p",{class:"handling"},i.handling));
+    else if(i.ingen) krop.append(el("p",{class:"muted"},"Biograf kunne ikke finde filmen i TMDB. Tryk ✎ Ret for at vælge den rigtige."));
+    else if(!status||!status.harTmdb) krop.append(el("p",{class:"muted"},"Ingen beskrivelse endnu – den hentes, når der er indtastet en TMDB-nøgle under ⚙️."));
+    else krop.append(el("p",{class:"muted"},"Beskrivelsen er på vej …"));
+    if(i.instruktoer&&i.instruktoer.length) krop.append(el("div",{class:"folk"},el("b",null,t.type==="serie"?"Skabt af: ":"Instruktør: "),i.instruktoer.join(", ")));
+    if(i.skuespillere&&i.skuespillere.length) krop.append(el("div",{class:"folk"},el("b",null,"Medvirkende: "),i.skuespillere.join(", ")));
+    if(t.filer.length===1){
+      const f=t.filer[0];
+      krop.append(el("div",{class:"muted",style:{marginTop:"14px"}},"🎞️ "+f.fil+(f.str>1e6?" · "+stoerrelse(f.str):"")));
+    } else krop.append(afsnitListe(t));
+    d.append(krop);
+  }
+  function afsnitListe(t){
+    const boks=el("div");
+    const saesoner=[...new Set(t.filer.map(f=>f.saeson||0))].sort((a,b)=>a-b);
+    let vis=t.filer;
+    if(saesoner.length>1){
+      if(valgtSaeson==null){ const n=titelStatus(t).naeste; valgtSaeson = n? (n.saeson||0) : saesoner[0]; }
+      boks.append(el("div",{class:"saesoner"}, saesoner.map(s=>el("button",{type:"button",class:"chip","aria-pressed":String(s===valgtSaeson),onclick:()=>{ valgtSaeson=s; visTitel(t.id); }}, s? "Sæson "+s : "Andet"))));
+      vis=t.filer.filter(f=>(f.saeson||0)===valgtSaeson);
+    } else boks.append(el("h3",{style:{margin:"18px 0 6px"}}, t.type==="serie"?"Afsnit":"Indhold"));
+    vis.forEach((f,ix)=>{
+      const p=filFrem(f.id)||{};
+      const ab=el("div",{class:"ab"});
+      if(f.thumb){ const im=el("img",{src:f.thumb,loading:"lazy",alt:""}); im.onerror=()=>im.remove(); ab.append(im); }
+      ab.append(el("span",{class:"spil"}, f.nr!=null? (f.thumb?"▶":f.nr) : "▶"));
+      if(p.pos && !p.set && p.dur) ab.append(el("div",{class:"bar"},el("i",{style:{width:Math.min(100,p.pos/p.dur*100)+"%"}})));
+      const undertekst = [p.set?"Set":(p.pos>20?"Nået til "+tid(p.pos):""), f.str>1e6? stoerrelse(f.str):""].filter(Boolean).join(" · ");
+      boks.append(el("div",{class:"afsnit",onclick:()=>spil(f.id, p.pos>20 && !p.set)}, ab,
+        el("div",{class:"atekst"}, el("div",{class:"anavn"}, f.navn), el("div",{class:"muted"}, undertekst || f.fil)),
+        el("button",{type:"button",class:"tjek"+(p.set?" on":""),title:p.set?"Markér som ikke set":"Markér som set",onclick:e=>{ e.stopPropagation(); markerSet(f.id,!p.set); visTitel(t.id); }},"✓")));
+    });
+    return boks;
+  }
+
+  // ================= AFSPILLER =================
+  let spiller=null; // {fid, video, gemT}
+  async function spil(fid, fortsaet){
+    const x=filMap[fid]; if(!x) return;
+    const a=$("afspiller"); a.innerHTML=""; a.classList.remove("hidden","rolig");
+    if(location.hash.indexOf("#p/")!==0) history.pushState({p:1},"",location.pathname+location.search+(location.hash||"#")+"|p");
+    const video=el("video",{controls:true,playsinline:true,"webkit-playsinline":true,autoplay:true,preload:"auto"});
+    const titel = x.t.filer.length>1? visNavn(x.t)+" · "+x.f.navn : visNavn(x.t);
+    const top=el("div",{class:"atop"}, el("button",{class:"luk",type:"button","aria-label":"Luk",onclick:lukSpiller},"✕"), el("div",{class:"at"},titel));
+    a.append(video, top);
+    spiller={fid, video, sidstGemt:0, start: fortsaet? ((filFrem(fid)||{}).pos||0) : 0};
+    let rolT=null; const vaek=()=>{ a.classList.remove("rolig"); clearTimeout(rolT); rolT=setTimeout(()=>{ if(!video.paused) a.classList.add("rolig"); },2500); };
+    a.onmousemove=vaek; a.ontouchstart=vaek; vaek();
+    let url;
+    try{
+      const r=await api("/api/biograf/afspil/"+fid); if(!r.ok) throw new Error("svar "+r.status);
+      url=(await r.json()).url;
+    }catch(e){ return afspilFejl(e.login? "Du skal logge ind først." : "Kunne ikke få forbindelse til Home Assistant.", null); }
+    if(!spiller || spiller.fid!==fid) return;
+    spiller.url=url;
+    video.src=url;
+    video.addEventListener("loadedmetadata",()=>{ if(spiller && spiller.start>5 && spiller.start < video.duration-30) video.currentTime=spiller.start; },{once:true});
+    video.addEventListener("timeupdate",()=>{ if(spiller && Date.now()-spiller.sidstGemt>10000) gemPos(); });
+    video.addEventListener("pause",()=>{ gemPos(); a.classList.remove("rolig"); });
+    video.addEventListener("ended",()=>{ gemPos(true); naesteAfsnit(); });
+    video.addEventListener("error",()=>{ const err=video.error; afspilFejl(err&&err.code===4? "Telefonen/browseren kan ikke afspille dette filformat." : "Filen kunne ikke hentes fra NAS'en.", url); });
+    video.play().catch(()=>{});
+  }
+  function absUrl(u){ return new URL(u, location.origin).href; }
+  function afspilFejl(tekst, url){
+    const a=$("afspiller");
+    const iOS=/iPhone|iPad|iPod/.test(navigator.userAgent);
+    a.append(el("div",{class:"afejl"}, el("div",{style:{fontSize:"40px"}},"🎞️"), el("div",{style:{fontSize:"17px",fontWeight:600}},tekst),
+      url? el("div",{class:"muted"},"Prøv at åbne filen i VLC, som kan afspille næsten alt.") : null,
+      url&&iOS? el("a",{class:"btn primaer",href:"vlc-x-callback://x-callback-url/stream?url="+encodeURIComponent(absUrl(url))},"Åbn i VLC") : null,
+      url? el("a",{class:"btn",href:absUrl(url),target:"_blank",rel:"noopener"},"Åbn filen direkte") : null,
+      el("button",{class:"btn",type:"button",onclick:lukSpiller},"Luk")));
+  }
+  function gemPos(slut){
+    if(!spiller) return;
+    const v=spiller.video, dur=v.duration||0, pos=v.currentTime||0;
+    if(!dur || !isFinite(dur)) return;
+    spiller.sidstGemt=Date.now();
+    const gl=filFrem(spiller.fid)||{};
+    const set = slut || pos/dur>0.93 || gl.set && pos<30;
+    if(pos<5 && !set && !gl.pos) return;
+    saetFrem(spiller.fid,{pos: set&&slut?0:pos, dur, set: !!set});
+  }
+  function naesteAfsnit(){
+    const x=filMap[spiller&&spiller.fid]; if(!x) return;
+    const i=x.t.filer.findIndex(f=>f.id===x.f.id), n=x.t.filer[i+1];
+    if(!n || x.t.type==="film") return;
+    let sek=8;
+    const tekst=el("span",null,"");
+    const boks=el("div",{class:"naeste"}, el("div",null, el("div",{class:"muted"},"Næste afsnit"), el("div",{style:{fontWeight:600}},n.navn), tekst),
+      el("button",{class:"btn primaer",type:"button",onclick:()=>{ clearInterval(iv); spil(n.id,false); }},"▶"),
+      el("button",{class:"btn",type:"button",onclick:()=>{ clearInterval(iv); boks.remove(); }},"✕"));
+    $("afspiller").append(boks);
+    const opd=()=>{ tekst.textContent=" om "+sek+" s"; };
+    opd();
+    const iv=setInterval(()=>{ sek--; if(!document.body.contains(boks)||!spiller){ clearInterval(iv); return; } if(sek<=0){ clearInterval(iv); spil(n.id,false); } else opd(); },1000);
+  }
+  function lukSpiller(fraHistorik){
+    if(spiller){ gemPos(); try{ spiller.video.pause(); spiller.video.removeAttribute("src"); spiller.video.load(); }catch(e){} }
+    spiller=null;
+    const a=$("afspiller"); a.classList.add("hidden"); a.innerHTML="";
+    if(fraHistorik!==true && location.hash.endsWith("|p")) history.back();
+    else if(aabenTitel && !$("detalje").classList.contains("hidden")) visTitel(aabenTitel);
+    sendFrem();
+  }
+
+  // ================= FREMGANG =================
+  function saetFrem(fid, v){
+    const r=Object.assign({}, v, {t:Date.now()});
+    fremgang[fid]=r; ventende[fid]=Object.assign({id:fid},r);
+    ls.set("bg_frem",fremgang); ls.set("bg_vent",ventende);
+    clearTimeout(sendT); sendT=setTimeout(sendFrem, 1500);
+  }
+  function markerSet(fid, set){ const p=filFrem(fid)||{}; saetFrem(fid,{pos:set?0:(p.pos||0), dur:p.dur||0, set}); toast(set?"Markeret som set":"Markeret som ikke set"); }
+  let sendT=null;
+  async function sendFrem(){
+    const poster=Object.values(ventende); if(!poster.length) return;
+    try{
+      const r=await api("/api/biograf/fremgang",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({poster})});
+      if(!r.ok) return;
+      const d=await r.json();
+      for(const p of poster) if(ventende[p.id] && ventende[p.id].t===p.t) delete ventende[p.id];
+      fremgang=Object.assign(d, ventende); ls.set("bg_frem",fremgang); ls.set("bg_vent",ventende);
+    }catch(e){}
+  }
+  async function hentFrem(){
+    try{ const r=await api("/api/biograf/fremgang"); if(r.ok){ const d=await r.json(); fremgang=Object.assign(d, ventende); ls.set("bg_frem",fremgang); } }catch(e){ if(e.login) throw e; }
+  }
+
+  // ================= RET FILM =================
+  function aabnRet(t){
+    const typ0 = t.type==="film"?"movie": t.type==="serie"?"tv":"collection";
+    const q=el("input",{type:"search",value:(t.info&&t.info.titel)||t.navn});
+    const typ=el("select",null,[["movie","Film"],["tv","Serie"],["collection","Filmserie / samling"]].map(([v,x])=>el("option",{value:v,selected:v===typ0},x)));
+    const res=el("div");
+    async function soeg(){
+      res.innerHTML=""; res.append(el("div",{class:"muted"},"Søger …"));
+      try{
+        const r=await api("/api/biograf/soeg?q="+encodeURIComponent(q.value)+"&type="+typ.value);
+        const j=await r.json(); res.innerHTML="";
+        if(!r.ok){ res.append(el("div",{class:"muted"},j.message||"Fejl")); return; }
+        if(!j.resultater.length) res.append(el("div",{class:"muted"},"Intet fundet – prøv et andet navn eller type."));
+        for(const x of j.resultater) res.append(el("div",{class:"resultat",onclick:()=>vaelg(x)},
+          x.poster? el("img",{src:x.poster,alt:""}) : el("div",{class:"ph"}),
+          el("div",null, el("div",{style:{fontWeight:600}},x.titel+(x.aar?" ("+x.aar+")":"")), x.org&&x.org!==x.titel? el("div",{class:"muted"},x.org):null)));
+      }catch(e){ res.innerHTML=""; res.append(el("div",{class:"muted"},"Kunne ikke søge lige nu.")); }
+    }
+    async function vaelg(x){
+      res.innerHTML=""; res.append(el("div",{class:"muted"},"Gemmer …"));
+      try{ const r=await api("/api/biograf/ret",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({titel:t.id,tmdbId:x?x.id:null,type:x?x.type:null})});
+        if(!r.ok){ const j=await r.json().catch(()=>({})); toast(j.message||"Kunne ikke gemme"); return; }
+        lukDialog(); toast(x?"Gemt":"Match fjernet"); await hentBib(true); }catch(e){ toast("Kunne ikke gemme"); }
+    }
+    visDialog("✎ Ret “"+t.navn+"”",
+      el("div",{class:"muted"},"Søg efter den rigtige titel i TMDB og vælg den."),
+      el("div",{class:"muted",style:{margin:"4px 0 8px"}},"Fil: "+t.filer[0].fil+(t.filer.length>1?` (+${t.filer.length-1} mere)`:"")),
+      el("div",{class:"felt"},q),
+      el("div",{class:"felt"},typ, el("button",{class:"btn",type:"button",onclick:soeg},"Søg")),
+      res,
+      t.info && !t.info.ingen? el("button",{class:"btn lille",type:"button",style:{marginTop:"12px"},onclick:()=>vaelg(null)},"Fjern cover og beskrivelse") : null);
+    q.addEventListener("keydown",e=>{ if(e.key==="Enter") soeg(); });
+    if(status&&status.harTmdb) soeg(); else res.append(el("div",{class:"muted"},"Der skal først indtastes en TMDB-nøgle under ⚙️."));
+  }
+
+  // ================= INDSTILLINGER =================
+  function visDialog(titel, ...indhold){
+    const d=$("dialog"); d.innerHTML="";
+    const boks=el("div",{class:"dboks"}, el("h2",null,titel, el("button",{class:"x",type:"button",onclick:lukDialog},"✕")), ...indhold);
+    d.append(boks); d.classList.remove("hidden");
+    d.onclick=e=>{ if(e.target===d) lukDialog(); };
+  }
+  function lukDialog(){ $("dialog").classList.add("hidden"); $("dialog").innerHTML=""; }
+  async function aabnIndst(){
+    await hentStatus();
+    const s=status||{}, ss=s.status||{};
+    const del=el("div");
+    const visLink=async()=>{
+      let base=null; try{ const r=await api("/api/biograf/link"); base=(await r.json()).url; }catch(e){}
+      const link=(base||location.origin)+"/biograf-start";
+      del.append(el("div",{class:"felt"}, el("input",{type:"text",value:link,readonly:true,onclick:e=>e.target.select()}),
+        el("button",{class:"btn lille",type:"button",onclick:async()=>{ try{ await navigator.clipboard.writeText(link); toast("Kopieret"); }catch(e){ toast("Kunne ikke kopiere"); } }},"Kopiér"),
+        navigator.share? el("button",{class:"btn lille",type:"button",onclick:()=>navigator.share({title:"Biograf",text:"Vores film – log ind med din Home Assistant-bruger",url:link}).catch(()=>{})},"Del") : null));
+    };
+    visLink();
+    const opd=new Date(s.scannet||0);
+    const indhold=[
+      el("h3",null,"🔗 Del appen"),
+      el("div",{class:"muted"},"Alle med en bruger i Home Assistant kan åbne Biograf med linket – hjemme og ude. Hver person har sin egen “fortsæt hvor du slap”. På iPhone: åbn linket i Safari → Del → Føj til hjemmeskærm."),
+      del,
+      el("h3",null,"🎞️ Biblioteket"),
+      el("div",{class:"statusgrid"},
+        el("div",{class:"stat"},el("b",null,s.titler||0),el("span",{class:"muted"},"film og serier")),
+        el("div",{class:"stat"},el("b",null,s.filer||0),el("span",{class:"muted"},"videofiler")),
+        el("div",{class:"stat"},el("b",null,(s.fundet||0)),el("span",{class:"muted"},"med cover og beskrivelse")),
+        el("div",{class:"stat"},el("b",{style:{fontSize:"15px"}},s.scannet? opd.toLocaleDateString("da-DK")+" "+opd.toLocaleTimeString("da-DK",{hour:"2-digit",minute:"2-digit"}):"Aldrig"),el("span",{class:"muted"},"sidst gennemgået"))),
+      ss.tmdb&&ss.tmdbIalt? el("div",null,el("div",{class:"progress"},el("i",{style:{width:(ss.tmdbFaerdig/ss.tmdbIalt*100)+"%"}})),el("div",{class:"muted"},`Henter fra TMDB: ${ss.tmdbFaerdig} af ${ss.tmdbIalt}`)) : null,
+      el("div",{class:"knapper",style:{marginTop:"10px"}},
+        el("button",{class:"btn lille",type:"button",disabled:ss.scanner||ss.tmdb,onclick:async()=>{ await api("/api/biograf/scan",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}); toast("Gennemgår NAS'en …"); lukDialog(); setTimeout(opdater,1500); }}, ss.scanner?"Gennemgår …":"🔄 Scan NAS'en igen")),
+      el("div",{class:"muted"},"NAS'en gennemgås også automatisk hver 6. time, så nye film kommer med af sig selv.")
+    ];
+    if(s.admin){
+      const sti=el("input",{type:"text",value:s.sti||"",list:"stiforslag"});
+      const dl=el("datalist",{id:"stiforslag"},(s.forslag||[]).map(f=>el("option",{value:f})));
+      const udeluk=el("input",{type:"text",value:(s.udeluk||[]).join(", "),placeholder:"fx Backup"});
+      const noegle=el("input",{type:"password",placeholder:s.harTmdb?"Nøgle gemt ✓ – skriv en ny for at skifte":"Indsæt API Key eller Read Access Token",autocomplete:"off"});
+      const gem=async()=>{
+        const body={sti:sti.value, udeluk:udeluk.value.split(",").map(x=>x.trim()).filter(Boolean)};
+        if(noegle.value.trim()) body.tmdb=noegle.value.trim();
+        try{ const r=await api("/api/biograf/indstillinger",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+          const j=await r.json().catch(()=>({})); if(!r.ok){ toast(j.message||"Kunne ikke gemme"); return; }
+          toast("Gemt – Biograf går i gang"); lukDialog(); setTimeout(opdater,1500);
+        }catch(e){ toast("Kunne ikke gemme"); }
+      };
+      indhold.push(
+        el("h3",null,"🔑 Administrator"),
+        el("div",{class:"muted"},"Filmmappe (som Home Assistant ser den):"), el("div",{class:"felt"},sti), dl,
+        s.stiFindes? el("div",{class:"muted",style:{color:"var(--groen)"}},"✓ Mappen findes") : el("div",{class:"muted",style:{color:"var(--rod)"}},"✗ Mappen findes ikke (endnu)"),
+        el("div",{class:"muted",style:{marginTop:"8px"}},"Mapper der springes over (adskil med komma):"), el("div",{class:"felt"},udeluk),
+        el("div",{class:"muted",style:{marginTop:"8px"}},"TMDB-nøgle (gratis fra themoviedb.org → Indstillinger → API):"), el("div",{class:"felt"},noegle),
+        el("div",{class:"knapper",style:{marginTop:"10px"}}, el("button",{class:"btn primaer",type:"button",onclick:gem},"Gem"),
+          s.harTmdb? el("button",{class:"btn lille",type:"button",onclick:async()=>{ if(!confirm("Søg alle film i TMDB igen? Dem du selv har rettet, bliver ikke rørt.")) return; await api("/api/biograf/scan",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({tmdbIgen:true})}); toast("Søger igen …"); lukDialog(); setTimeout(opdater,1500); }},"Søg alle i TMDB igen") : null),
+        el("h3",null,"📁 Sådan kobles NAS'en på"),
+        el("ol",{class:"trin"},
+          el("li",null,"Home Assistant → Indstillinger → System → Lager → ",el("b",null,"Tilføj netværkslager"),"."),
+          el("li",null,"Navn: ",el("code",null,"film"),", Anvendelse: ",el("b",null,"Medier"),", Server: NAS'ens IP-adresse (eller ",el("code",null,"Nas326"),"), Protokol: ",el("b",null,"Samba/Windows (CIFS)"),"."),
+          el("li",null,"Fjerndeling: ",el("code",null,"r12"),", og brugernavn/adgangskode til NAS'en."),
+          el("li",null,"Filmmappen er så ",el("code",null,"/media/film/Film"),".")));
+    }
+    indhold.push(el("div",{class:"muted",style:{marginTop:"18px",textAlign:"center"}},"Biograf v"+VERSION+(mig&&mig.navn?" · logget ind som "+mig.navn:"")));
+    visDialog("⚙️ Biograf", ...indhold);
+  }
+
+  // ================= NAVIGATION =================
+  function gaaTil(h){ if(location.hash!==h){ if(h==="") history.pushState(null,"",location.pathname+location.search); else location.hash=h; route(); } else route(); }
+  function route(){
+    let h=decodeURIComponent(location.hash.slice(1));
+    const harSpiller = h.endsWith("|p");
+    if(harSpiller) h=h.slice(0,-2);
+    else if(spiller) lukSpiller(true);
+    if(h.startsWith("t/")){ visTitel(h.slice(2)); return; }
+    $("detalje").classList.add("hidden"); document.body.style.overflow=""; aabenTitel=null;
+    filter.kat = h.startsWith("k/")? h.slice(2) : null;
+    if(filter.kat) { filter.q=""; $("soeg").value=""; $("ryd").classList.add("hidden"); }
+    render();
+    if(!h) window.scrollTo(0, ls.get("bg_scroll",0)||0);
+  }
+  window.addEventListener("popstate", route);
+  window.addEventListener("hashchange", ()=>{});
+  $("logo").onclick=()=>{ filter.q=""; $("soeg").value=""; $("ryd").classList.add("hidden"); gaaTil(""); window.scrollTo(0,0); };
+  $("indstKnap").onclick=()=>aabnIndst();
+  let soegT=null;
+  $("soeg").addEventListener("input",e=>{ clearTimeout(soegT); soegT=setTimeout(()=>{ filter.q=e.target.value.trim(); $("ryd").classList.toggle("hidden",!filter.q); if(filter.kat && filter.q){ history.pushState(null,"",location.pathname); filter.kat=null; } render(); },200); });
+  $("ryd").onclick=()=>{ $("soeg").value=""; filter.q=""; $("ryd").classList.add("hidden"); render(); };
+  document.addEventListener("keydown",e=>{ if(e.key==="Escape"){ if(!$("dialog").classList.contains("hidden")) lukDialog(); else if(spiller) lukSpiller(); else if(aabenTitel) history.back(); } });
+
+  // ================= LOGIN (samme Home Assistant-login som de andre apps) =================
+  let inFrame=false; try{ inFrame = window.self !== window.top; }catch(e){ inFrame=true; }
+  const APP_BASE = location.origin + "/biograf-app/";
+  const CLIENT_ID = APP_BASE, REDIRECT_URI = APP_BASE + "index.html";
+  const authGet=()=>ls.get("bg_auth",null);
+  const authSet=a=>{ try{ a?localStorage.setItem("bg_auth",JSON.stringify(a)):localStorage.removeItem("bg_auth"); }catch(e){} };
+  function fetchT(url, opts, ms){ const ac=new AbortController(); const t=setTimeout(()=>ac.abort(), ms||30000); return fetch(url, Object.assign({}, opts||{}, {signal:ac.signal})).finally(()=>clearTimeout(t)); }
+  async function tokenRequest(params){
+    const r=await fetchT("/auth/token",{method:"POST",body:new URLSearchParams(params)});
+    if(!r.ok){ const e=new Error("auth "+r.status); e.status=r.status; throw e; }
+    const j=await r.json();
+    return {access_token:j.access_token, refresh_token:j.refresh_token||params.refresh_token, expires:Date.now()+(j.expires_in||1800)*1000, clientId:params.client_id};
+  }
+  async function parentToken(){
+    try{ if(!inFrame) return null; const ha=window.parent.document.querySelector("home-assistant"); const a=ha&&ha.hass&&ha.hass.auth; if(!a) return null; if(a.expired) await Promise.race([a.refreshAccessToken(), new Promise((_,rej)=>setTimeout(()=>rej(new Error("timeout")),15000))]); return a.accessToken||null; }catch(e){ return null; }
+  }
+  async function getToken(force){
+    const pt=await parentToken(); if(pt) return pt;
+    let a=authGet();
+    if(!a){ const h=ls.get("hassTokens",null); if(h&&h.refresh_token&&h.clientId) a={access_token:h.access_token,refresh_token:h.refresh_token,expires:h.expires||0,clientId:h.clientId,borrowed:true}; }
+    if(!a) return null;
+    if(!force && a.access_token && a.expires>Date.now()+30000) return a.access_token;
+    try{ const n=await tokenRequest({grant_type:"refresh_token",refresh_token:a.refresh_token,client_id:a.clientId}); if(!a.borrowed) authSet(n); return n.access_token; }
+    catch(e){ if(e.status===400||e.status===403){ if(!a.borrowed) authSet(null); return null; } throw e; }
+  }
+  function startLogin(){
+    const st=Math.random().toString(36).slice(2); try{ localStorage.setItem("bg_state",st); }catch(e){}
+    location.href="/auth/authorize?response_type=code&client_id="+encodeURIComponent(CLIENT_ID)+"&redirect_uri="+encodeURIComponent(REDIRECT_URI)+"&state="+encodeURIComponent(st);
+  }
+  async function handleLoginReturn(){
+    const q=new URLSearchParams(location.search); const code=q.get("code"); if(!code) return;
+    history.replaceState(null,"",location.pathname+location.hash);
+    let expected=null; try{ expected=localStorage.getItem("bg_state"); localStorage.removeItem("bg_state"); }catch(e){}
+    if(expected && q.get("state")!==expected){ toast("Login mislykkedes – prøv igen"); return; }
+    try{ authSet(await tokenRequest({grant_type:"authorization_code",code,client_id:CLIENT_ID})); toast("Logget ind"); }catch(e){ toast("Login mislykkedes – prøv igen"); }
+  }
+  async function api(path,opts={},retried){
+    const t=await getToken(retried);
+    if(!t){ const e=new Error("login"); e.login=true; throw e; }
+    const r=await fetchT(path,Object.assign({},opts,{headers:Object.assign({},opts.headers||{},{Authorization:"Bearer "+t})}));
+    if(r.status===401 && !retried) return api(path,opts,true);
+    if(r.status===401){ authSet(null); const e=new Error("login"); e.login=true; throw e; }
+    return r;
+  }
+  function visBar(tekst, cls){ const b=$("syncBar"); if(!tekst){ b.classList.add("hidden"); return; } b.className=cls||""; b.textContent=tekst; }
+  $("syncBar").addEventListener("click",()=>{ $("syncBar").dataset.login? startLogin() : opdater(); });
+
+  // ================= HENT FRA SERVEREN =================
+  async function hentStatus(){
+    try{ const r=await api("/api/biograf/status"); if(r.ok){ status=await r.json(); ls.set("bg_status",status); } }catch(e){ if(e.login) throw e; }
+  }
+  async function hentBib(tving){
+    const r=await api("/api/biograf/bibliotek"+(bib&&!tving?"?har="+encodeURIComponent(bib.etag):""));
+    if(r.status===404){ const e=new Error("mangler"); e.missing=true; throw e; }
+    if(!r.ok) throw new Error("bib "+r.status);
+    const j=await r.json();
+    if(j.uaendret) return false;
+    bib=j; indexer(); ls.set("bg_bib",bib);
+    if(aabenTitel) visTitel(aabenTitel); else if(!spiller) render();
+    return true;
+  }
+  async function hentMig(){ try{ const r=await api("/api/biograf/mig"); if(r.ok){ mig=await r.json(); ls.set("bg_mig",mig); } }catch(e){ if(e.login) throw e; } }
+  let opdT=null, henter=false;
+  async function opdater(){
+    if(henter) return; henter=true; clearTimeout(opdT);
+    let travlt=false;
+    try{
+      $("syncBar").dataset.login="";
+      await Promise.all([hentStatus(), hentMig(), hentFrem()]);
+      await sendFrem();
+      await hentBib(false);
+      visBar("");
+      const s=(status&&status.status)||{}; travlt = s.scanner||s.tmdb;
+      if(!aabenTitel && !spiller && $("dialog").classList.contains("hidden")) render();
+    }catch(e){
+      if(e.login){ $("syncBar").dataset.login="1"; visBar("Ikke logget ind – tryk her for at logge ind med din Home Assistant-bruger","error"); }
+      else if(e.missing) visBar("Biograf svarer ikke – er integrationen sat op i Home Assistant? Tryk for at prøve igen","error");
+      else visBar(navigator.onLine? "Kunne ikke hente fra Home Assistant – tryk for at prøve igen" : "Ingen forbindelse – viser det gemte","error");
+    }finally{ henter=false; opdT=setTimeout(opdater, travlt? 5000 : 300000); }
+  }
+  window.addEventListener("scroll",()=>{ if(!filter.kat&&!filter.q&&!aabenTitel) ls.set("bg_scroll",window.scrollY); },{passive:true});
+
+  // ================= START =================
+  if(location.hash.endsWith("|p")) history.replaceState(null,"",location.pathname+location.hash.slice(0,-2));
+  route();
+  if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
+  (async()=>{
+    await handleLoginReturn();
+    opdater();
+    window.addEventListener("online",()=>opdater());
+    document.addEventListener("visibilitychange",()=>{ if(!document.hidden){ opdater(); } else { if(spiller) gemPos(); sendFrem(); } });
+    window.addEventListener("pagehide",()=>{ if(spiller) gemPos(); });
+  })();
+})();
+</script>
+</body>
+</html>

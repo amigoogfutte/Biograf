@@ -40,6 +40,25 @@ _BILLED_RE = re.compile(r"^[0-9a-f]{20}\.jpg$")
 _USER_RE = re.compile(r"^[A-Za-z0-9]{8,64}$")
 
 
+_GENRE_RET = {"sci-fi": "Science fiction", "science-fiction": "Science fiction", "war": "Krig", "politics": "Politik",
+              "kids": "Børn", "adventure": "Eventyr", "fantasy": "Fantasy", "action": "Action", "eventyr": "Eventyr",
+              "krig": "Krig", "politik": "Politik"}
+
+
+def _rens_genrer(genrer) -> list[str]:
+    """TMDB's tv-genrer er sammensatte ("Action & Adventure") – del dem op, så film og serier deler genrer."""
+    ud: list[str] = []
+    for g in genrer or []:
+        for del_ in re.split(r"\s*&\s*", str(g)):
+            del_ = del_.strip()
+            if not del_:
+                continue
+            del_ = _GENRE_RET.get(del_.lower(), del_[:1].upper() + del_[1:])
+            if del_ not in ud:
+                ud.append(del_)
+    return ud
+
+
 def _laes_json(f: Path, standard):
     try:
         return json.loads(f.read_text(encoding="utf-8")) if f.exists() else standard
@@ -89,6 +108,25 @@ class Biograf:
             self.index = {k: gemt.get(k) for k in ("titler", "kategorier", "scannet")}
             self.filer = gemt.get("filer") or {}
         self.meta = _laes_json(self.root / "tmdb.json", {})
+        # Samlinger hentet før v1.2 har ingen genrer – hent dem igen
+        for k in [k for k, v in self.meta.items() if v.get("status") == "auto" and (v.get("tmdb") or {}).get("type") == "collection" and not v.get("genrer")]:
+            self.meta.pop(k)
+        self.egne_genrer: dict[str, list[str]] = _laes_json(self.root / "genrer.json", {})
+
+    def saet_genrer(self, titel_id: str, genrer: list[str]) -> None:
+        with self._laas:
+            rene = []
+            for g in genrer:
+                g = str(g).strip()[:40]
+                if g and g.lower() not in [r.lower() for r in rene]:
+                    rene.append(g[:1].upper() + g[1:])
+            if rene:
+                self.egne_genrer[titel_id] = rene[:8]
+            else:
+                self.egne_genrer.pop(titel_id, None)
+            self.meta_ver += 1
+            self._cache_bib = None
+            _skriv_json(self.root / "genrer.json", self.egne_genrer)
 
     def gem_indstillinger(self, nye: dict) -> None:
         with self._laas:
@@ -261,6 +299,8 @@ class Biograf:
         if self._cache_bib and self._cache_bib[0] == tag:
             return self._cache_bib[1]
         titler = []
+        antal: dict[str, int] = {}
+        uden = 0
         for x in self.index["titler"]:
             m = self.meta.get(x["id"]) or {}
             t = {k: v for k, v in x.items() if k != "soeg"}
@@ -277,12 +317,22 @@ class Biograf:
                     t["baggrund"] = f"/api/biograf/billede/{m['baggrund']}"
             elif m.get("status") == "ingen":
                 t["info"] = {"ingen": True}
+            egne = self.egne_genrer.get(x["id"])
+            genrer = egne or _rens_genrer(m.get("genrer") if m.get("status") in ("auto", "manuel") else None)
+            t["genrer"] = genrer
+            if egne:
+                t["egneGenrer"] = True
+            for g in genrer:
+                antal[g] = antal.get(g, 0) + 1
+            if not genrer:
+                uden += 1
             if "poster" not in t:
                 thumb = next((f["thumb"] for f in t["filer"] if f.get("thumb")), None)
                 if thumb:
                     t["thumb"] = thumb
             titler.append(t)
-        data = json.dumps({"etag": tag, "titler": titler, "kategorier": self.index["kategorier"],
+        genreliste = [{"navn": g, "antal": n} for g, n in sorted(antal.items(), key=lambda x: (-x[1], x[0]))]
+        data = json.dumps({"etag": tag, "titler": titler, "kategorier": self.index["kategorier"], "genrer": genreliste, "udenGenre": uden,
                            "scannet": self.index.get("scannet", 0)}, ensure_ascii=False).encode("utf-8")
         self._cache_bib = (tag, data)
         return data
@@ -512,6 +562,23 @@ class RetView(_View):
         return self.json({"ok": True, "etag": self.bio.etag()})
 
 
+class GenrerView(_View):
+    url = "/api/biograf/genrer"
+    name = "api:biograf:genrer"
+
+    async def post(self, request: web.Request) -> web.Response:
+        try:
+            obj = await request.json()
+        except ValueError:
+            return self.json_message("Ugyldig JSON", 400)
+        tid = obj.get("titel") if isinstance(obj, dict) else None
+        genrer = obj.get("genrer") if isinstance(obj, dict) else None
+        if not isinstance(tid, str) or not isinstance(genrer, list) or not any(t["id"] == tid for t in self.bio.index["titler"]):
+            return self.json_message("Forkert indhold", 400)
+        await self.hass.async_add_executor_job(self.bio.saet_genrer, tid, genrer)
+        return self.json({"ok": True, "etag": self.bio.etag()})
+
+
 class FremgangView(_View):
     url = "/api/biograf/fremgang"
     name = "api:biograf:fremgang"
@@ -580,7 +647,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await hass.http.async_register_static_paths([StaticPathConfig(APP_URL, str(WWW), False)])
         for view in (BibliotekView(hass, bio), StatusView(hass, bio), IndstillingerView(hass, bio), ScanView(hass, bio),
                      AfspilView(hass, bio), VideoView(hass, bio), BilledeView(bio), ThumbView(hass, bio), SoegView(hass, bio),
-                     RetView(hass, bio), FremgangView(hass, bio), MigView(hass, bio), LinkView(hass, bio), AppRedirectView(),
+                     RetView(hass, bio), GenrerView(hass, bio), FremgangView(hass, bio), MigView(hass, bio), LinkView(hass, bio), AppRedirectView(),
                      *tv_mod.views(hass, bio, tv, _View)):
             hass.http.register_view(view)
 

@@ -41,6 +41,18 @@ class Tmdb:
                 return await r.json()
         raise TmdbFejl("TMDB svarer ikke (for mange kald)")
 
+    _genre_navne: dict[int, str] | None = None
+
+    async def genre_navne(self) -> dict[int, str]:
+        if Tmdb._genre_navne is None:
+            navne: dict[int, str] = {}
+            for typ in ("movie", "tv"):
+                j = await self._get(f"/genre/{typ}/list", language="da-DK")
+                for g in j.get("genres") or []:
+                    navne.setdefault(g["id"], g["name"])
+            Tmdb._genre_navne = navne
+        return Tmdb._genre_navne
+
     async def test(self) -> bool:
         await self._get("/configuration")
         return True
@@ -77,10 +89,17 @@ class Tmdb:
             if not handling:
                 handling = (await self._get(f"/collection/{tmdb_id}", language="en-US")).get("overview") or ""
             aar = [int(p["release_date"][:4]) for p in dele if (p.get("release_date") or "")[:4].isdigit()]
+            navne = await self.genre_navne()
+            taelling: dict[str, int] = {}
+            for p in dele:
+                for gid in p.get("genre_ids") or []:
+                    if gid in navne:
+                        taelling[navne[gid]] = taelling.get(navne[gid], 0) + 1
+            genrer = [g for g, n in sorted(taelling.items(), key=lambda x: -x[1]) if n * 2 >= len(dele) or n == max(taelling.values())][:4]
             return {"tmdb": {"id": tmdb_id, "type": typ}, "titel": j.get("name") or "", "handling": handling,
                     "aar": min(aar) if aar else None, "aarTil": max(aar) if len(aar) > 1 else None,
                     "poster_sti": j.get("poster_path"), "baggrund_sti": j.get("backdrop_path"),
-                    "dele": [p.get("title") for p in dele if p.get("title")]}
+                    "dele": [p.get("title") for p in dele if p.get("title")], "genrer": genrer}
         j = await self._get(f"/{typ}/{tmdb_id}", language="da-DK", append_to_response="credits")
         if not j:
             return {}

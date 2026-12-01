@@ -2,7 +2,7 @@
 
 Film og serier fra NAS'en – med covers, beskrivelser og afspilning på telefon og PC, hjemme og ude.
 
-- **Oversigt med covers**: kategorierne er mapperne på NAS'en (Action, Danske Film, Børnefilm …). Rækker med *Fortsæt med at se* og *Nyligt tilføjet*.
+- **Oversigt med covers, sorteret efter genre** fra TMDB (Action, Komedie, Familie …) – ikke efter mapperne på NAS'en. Det, der ikke kan findes, ligger under **❓ Uden genre**, hvor du selv kan give det genrer med 🏷️. Rækker med *Fortsæt med at se* og *Nyligt tilføjet*.
 - **Beskrivelser fra TMDB**: handling (på dansk når den findes), år, genre, spilletid, bedømmelse, instruktør og skuespillere. Kender TMDB ikke filmen, bruges NAS'ens eget billede.
 - **Serier og julekalendere**: mapper med flere filer bliver til serier med afsnitsliste og sæsoner. Løse filer med samme navn (fx `_Title5`, `_Title6`) samles.
 - **✎ Ret**: vælg selv den rigtige film i TMDB, hvis den automatiske gæt var forkert.

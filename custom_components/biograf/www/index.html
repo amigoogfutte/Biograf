@@ -191,7 +191,7 @@
 <script>
 (function(){
   "use strict";
-  const VERSION = "1.1.0";
+  const VERSION = "1.2.0";
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
   function el(tag, attrs, ...kids){
@@ -223,7 +223,7 @@
   let titelMap = {}, filMap = {};
   function indexer(){
     titelMap={}; filMap={};
-    for(const t of (bib&&bib.titler)||[]){ titelMap[t.id]=t; for(const f of t.filer) filMap[f.id]={f,t}; t._s=fold([t.navn,t.info&&t.info.titel,t.info&&t.info.org,(t.info&&t.info.skuespillere||[]).join(" "),(t.info&&t.info.instruktoer||[]).join(" "),t.filer.length<40?t.filer.map(f=>f.navn).join(" "):""].join(" ")); }
+    for(const t of (bib&&bib.titler)||[]){ titelMap[t.id]=t; for(const f of t.filer) filMap[f.id]={f,t}; t.genrer=t.genrer||[]; t._s=fold([t.genrer.join(" "),t.navn,t.info&&t.info.titel,t.info&&t.info.org,(t.info&&t.info.skuespillere||[]).join(" "),(t.info&&t.info.instruktoer||[]).join(" "),t.filer.length<40?t.filer.map(f=>f.navn).join(" "):""].join(" ")); }
   }
   indexer();
 
@@ -281,10 +281,11 @@
 
   function renderChips(){
     const c=$("chips"); c.innerHTML="";
-    const kats=(bib&&bib.kategorier)||[];
+    const kats=(bib&&bib.genrer)||[];
     c.append(el("button",{class:"chip",type:"button","aria-pressed":String(!filter.kat), onclick:()=>gaaTil("")},"Alle"));
     c.append(el("button",{class:"chip",type:"button","aria-pressed":String(filter.kat==="__fortsaet"), onclick:()=>gaaTil("#k/__fortsaet")},"▶ Fortsæt"));
     for(const k of kats) c.append(el("button",{class:"chip",type:"button","aria-pressed":String(filter.kat===k.navn), onclick:()=>gaaTil("#k/"+encodeURIComponent(k.navn))}, k.navn, el("span",{class:"n"},k.antal)));
+    if(bib&&bib.udenGenre) c.append(el("button",{class:"chip",type:"button","aria-pressed":String(filter.kat==="__uden"), onclick:()=>gaaTil("#k/__uden")}, "❓ Uden genre", el("span",{class:"n"},bib.udenGenre)));
   }
 
   function fortsaetListe(){
@@ -337,8 +338,15 @@
       m.append(l.length? el("div",{class:"gitter"},l.map(kortFor)) : el("div",{class:"tom"},"Du er ikke i gang med noget endnu."));
       return;
     }
+    if(filter.kat==="__uden"){
+      const l=sorter(alle.filter(t=>!t.genrer.length));
+      m.append(el("div",{class:"sortering"},el("h1",null,"❓ Uden genre"),sortVaelger()));
+      m.append(el("div",{class:"banner"},el("p",null,"Her ligger det, Biograf ikke kunne finde i TMDB (eller som endnu ikke er hentet). Tryk på en titel og vælg 🏷️ Genrer for selv at give den genrer – eller ✎ Ret for at finde den rigtige film.")));
+      m.append(l.length? el("div",{class:"gitter"},l.map(kortFor)) : el("div",{class:"tom"},"Alt har fået en genre 🎉"));
+      return;
+    }
     if(filter.kat){
-      const l=sorter(alle.filter(t=>t.kategori===filter.kat));
+      const l=sorter(alle.filter(t=>t.genrer.includes(filter.kat)));
       m.append(el("div",{class:"sortering"},el("h1",null,filter.kat),sortVaelger()));
       m.append(el("div",{class:"gitter"},l.map(kortFor)));
       return;
@@ -346,10 +354,12 @@
     const tilfoej=x=>{ if(x) m.append(x); };
     tilfoej(raekke("Fortsæt med at se", fortsaetListe(), ()=>gaaTil("#k/__fortsaet")));
     tilfoej(raekke("Nyligt tilføjet", alle.slice().sort((a,b)=>b.tilfoejet-a.tilfoejet), ()=>{ filter.sort="nyeste"; ls.set("bg_sort","nyeste"); gaaTil(""); filter.kat=null; visAlle(); }));
-    for(const k of (bib.kategorier||[])){
-      const l=alle.filter(t=>t.kategori===k.navn);
+    const raekker=(bib.genrer||[]).map(g=>({navn:g.navn,l:alle.filter(t=>t.genrer.includes(g.navn))}));
+    if(bib.udenGenre) raekker.push({navn:"❓ Uden genre",kode:"__uden",l:alle.filter(t=>!t.genrer.length)});
+    for(const k of raekker){
+      const l=k.l;
       const blandet = l.slice().sort((a,b)=>(b.poster?1:0)-(a.poster?1:0) || b.tilfoejet-a.tilfoejet);
-      tilfoej(raekke(k.navn, blandet, ()=>gaaTil("#k/"+encodeURIComponent(k.navn))));
+      tilfoej(raekke(k.navn, blandet, ()=>gaaTil("#k/"+encodeURIComponent(k.kode||k.navn))));
     }
   }
   function visAlle(){
@@ -382,8 +392,7 @@
     if(i.tid && t.type==="film") meta.push(el("span",null,minutter(i.tid)));
     if(t.filer.length>1) meta.push(el("span",null,t.filer.length+(t.type==="serie"?" afsnit":" dele")));
     if(i.score) meta.push(el("span",null,el("b",null,"★ "+String(i.score).replace(".",","))));
-    if(i.genrer&&i.genrer.length) meta.push(el("span",null,i.genrer.slice(0,3).join(", ")));
-    meta.push(el("span",null,"📁 "+t.kategori));
+    if(t.genrer.length) meta.push(el("span",null,t.genrer.slice(0,4).join(", ")));
     d.append(el("div",{class:"dtop"}, pb, el("div",{class:"dtitel"}, el("h1",null,visNavn(t)),
       (i.org && i.org!==visNavn(t))? el("div",{class:"org"},i.org):null,
       (i.titel && fold(i.titel)!==fold(t.navn))? el("div",{class:"org"},"På NAS'en: "+t.navn):null,
@@ -398,7 +407,8 @@
       el("button",{class:"btn",type:"button",title:"Afspil på fjernsynet",onclick:()=>vaelgTv(nf.id, fortsaet? np.pos : 0)},"📺 TV"),
       fortsaet? el("button",{class:"btn",type:"button",onclick:()=>spil(nf.id,false)},"↺ Forfra") : null,
       t.filer.length===1? el("button",{class:"btn",type:"button",onclick:()=>{ markerSet(t.filer[0].id, !(filFrem(t.filer[0].id)||{}).set); visTitel(id); }}, (filFrem(t.filer[0].id)||{}).set? "✓ Set":"Markér som set") : null,
-      el("button",{class:"btn",type:"button",onclick:()=>aabnRet(t)},"✎ Ret"));
+      el("button",{class:"btn",type:"button",onclick:()=>aabnRet(t)},"✎ Ret"),
+      el("button",{class:"btn",type:"button",onclick:()=>aabnGenrer(t)},"🏷️ Genrer"));
     krop.append(kn);
     if(fortsaet) krop.append(el("div",{class:"fremgangstekst"}, (t.filer.length>1? nf.navn+" · ":"")+"Du er nået til "+tid(np.pos)+(np.dur?" af "+tid(np.dur):"")));
     else if(t.filer.length>1 && st.antalSet>0 && nf) krop.append(el("div",{class:"fremgangstekst"},"Næste: "+nf.navn));
@@ -408,6 +418,7 @@
     else krop.append(el("p",{class:"muted"},"Beskrivelsen er på vej …"));
     if(i.instruktoer&&i.instruktoer.length) krop.append(el("div",{class:"folk"},el("b",null,t.type==="serie"?"Skabt af: ":"Instruktør: "),i.instruktoer.join(", ")));
     if(i.skuespillere&&i.skuespillere.length) krop.append(el("div",{class:"folk"},el("b",null,"Medvirkende: "),i.skuespillere.join(", ")));
+    krop.append(el("div",{class:"folk"},el("b",null,"Mappe på NAS'en: "),t.kategori));
     if(t.filer.length===1){
       const f=t.filer[0];
       krop.append(el("div",{class:"muted",style:{marginTop:"14px"}},"🎞️ "+f.fil+(f.str>1e6?" · "+stoerrelse(f.str):"")));
@@ -668,6 +679,32 @@
       t.info && !t.info.ingen? el("button",{class:"btn lille",type:"button",style:{marginTop:"12px"},onclick:()=>vaelg(null)},"Fjern cover og beskrivelse") : null);
     q.addEventListener("keydown",e=>{ if(e.key==="Enter") soeg(); });
     if(status&&status.harTmdb) soeg(); else res.append(el("div",{class:"muted"},"Der skal først indtastes en TMDB-nøgle under ⚙️."));
+  }
+
+  // ================= GENRER =================
+  function aabnGenrer(t){
+    const valgt=new Set(t.genrer);
+    const alle=[...new Set([...(bib.genrer||[]).map(g=>g.navn), ...t.genrer])].sort((a,b)=>a.localeCompare(b,"da"));
+    const chips=el("div",{class:"chips",style:{flexWrap:"wrap"}});
+    const tegn=()=>{ chips.innerHTML=""; for(const g of alle) chips.append(el("button",{type:"button",class:"chip","aria-pressed":String(valgt.has(g)),onclick:()=>{ valgt.has(g)?valgt.delete(g):valgt.add(g); tegn(); }}, g)); };
+    tegn();
+    const ny=el("input",{type:"text",placeholder:"Ny genre, fx Julefilm"});
+    const tilfoej=()=>{ const g=ny.value.trim(); if(!g) return; const G=g[0].toUpperCase()+g.slice(1); if(!alle.includes(G)) alle.push(G); valgt.add(G); ny.value=""; tegn(); };
+    ny.addEventListener("keydown",e=>{ if(e.key==="Enter") tilfoej(); });
+    const gem=async(liste)=>{
+      try{ const r=await api("/api/biograf/genrer",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({titel:t.id,genrer:liste})});
+        if(!r.ok){ toast("Kunne ikke gemme"); return; }
+        lukDialog(); toast("Genrer gemt"); await hentBib(true);
+      }catch(e){ toast("Kunne ikke gemme"); }
+    };
+    visDialog("🏷️ Genrer for “"+visNavn(t)+"”",
+      el("div",{class:"muted"},"Tryk for at vælge. Filmen vises under alle de genrer, du vælger."),
+      chips,
+      el("div",{class:"felt",style:{marginTop:"10px"}}, ny, el("button",{class:"btn lille",type:"button",onclick:tilfoej},"Tilføj")),
+      el("div",{class:"knapper",style:{marginTop:"14px"}},
+        el("button",{class:"btn primaer",type:"button",onclick:()=>gem([...valgt])},"Gem"),
+        t.egneGenrer? el("button",{class:"btn lille",type:"button",onclick:()=>gem([])}, t.info&&!t.info.ingen? "Brug TMDB's genrer igen" : "Fjern mine genrer") : null),
+      t.egneGenrer? el("div",{class:"muted"},"Du har selv valgt genrerne for denne titel.") : (t.genrer.length? el("div",{class:"muted"},"Genrerne kommer fra TMDB.") : null));
   }
 
   // ================= INDSTILLINGER =================

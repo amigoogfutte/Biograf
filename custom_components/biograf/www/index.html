@@ -191,7 +191,7 @@
 <script>
 (function(){
   "use strict";
-  const VERSION = "1.3.0";
+  const VERSION = "1.3.1";
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
   function el(tag, attrs, ...kids){
@@ -263,7 +263,7 @@
   }
   function raekke(titel, liste, seAlle){
     if(!liste.length) return null;
-    return el("section",{class:"raekke"},
+    return el("section",{class:"raekke","data-k":titel},
       el("h2",null, titel, seAlle? el("button",{type:"button",onclick:seAlle},"Se alle ›"):null),
       el("div",{class:"rul"}, liste.slice(0,30).map(kortFor)));
   }
@@ -315,10 +315,32 @@
     return ud;
   }
 
-  function render(){
+  // Husk hvor man var (lodret og i hver vandret række), så man kommer tilbage til samme sted
+  const gemtPos={}; let visteNoegle=null;
+  const ruteNoegle=()=>(filter.q?"q:"+filter.q:"")+"|"+(filter.kat||"");
+  function gemPosition(){
+    if(visteNoegle==null) return;
+    const rows={}; document.querySelectorAll("#main .raekke").forEach(r=>{ const x=r.querySelector(".rul"); if(x) rows[r.dataset.k]=x.scrollLeft; });
+    gemtPos[visteNoegle]={y:window.scrollY, rows};
+  }
+  function genskabPosition(){
+    const p=gemtPos[ruteNoegle()]; if(!p) return;
+    document.querySelectorAll("#main .raekke").forEach(r=>{ const v=p.rows[r.dataset.k]; const x=r.querySelector(".rul"); if(v&&x) x.scrollLeft=v; });
+    window.scrollTo(0,p.y);
+  }
+  function renderBannere(){ const b=$("bannere"); if(!b) return; b.innerHTML=""; b.append(...banners()); }
+  function render(gem){
+    if(aabenTitel) return; // listen bag en åben film tegnes først, når man går tilbage
+    if(gem!==false) gemPosition();
     renderChips();
     const m=$("main"); m.innerHTML="";
-    m.append(...banners());
+    m.append(el("div",{id:"bannere"}, ...banners()));
+    tegnListe(m);
+    const ny = visteNoegle!==ruteNoegle();
+    visteNoegle=ruteNoegle();
+    if(gemtPos[visteNoegle]) genskabPosition(); else if(ny) window.scrollTo(0,0);
+  }
+  function tegnListe(m){
     const alle=Object.values(titelMap);
     if(!alle.length){
       if(status && status.stiFindes && !(status.status||{}).scanner) m.append(el("div",{class:"tom"},"Der er ikke fundet nogen film endnu. Tryk ⚙️ → Scan NAS'en igen."));
@@ -338,6 +360,12 @@
       m.append(l.length? el("div",{class:"gitter"},l.map(kortFor)) : el("div",{class:"tom"},"Du er ikke i gang med noget endnu."));
       return;
     }
+    if(filter.kat==="__alle"){
+      const l=sorter(alle);
+      m.append(el("div",{class:"sortering"},el("h1",null,"Alle film og serier"),sortVaelger()));
+      m.append(el("div",{class:"gitter"},l.map(kortFor)));
+      return;
+    }
     if(filter.kat==="__uden"){
       const l=sorter(alle.filter(t=>!t.genrer.length));
       m.append(el("div",{class:"sortering"},el("h1",null,"❓ Uden genre"),sortVaelger()));
@@ -353,7 +381,7 @@
     }
     const tilfoej=x=>{ if(x) m.append(x); };
     tilfoej(raekke("Fortsæt med at se", fortsaetListe(), ()=>gaaTil("#k/__fortsaet")));
-    tilfoej(raekke("Nyligt tilføjet", alle.slice().sort((a,b)=>b.tilfoejet-a.tilfoejet), ()=>{ filter.sort="nyeste"; ls.set("bg_sort","nyeste"); gaaTil(""); filter.kat=null; visAlle(); }));
+    tilfoej(raekke("Nyligt tilføjet", alle.slice().sort((a,b)=>b.tilfoejet-a.tilfoejet), ()=>{ filter.sort="nyeste"; ls.set("bg_sort","nyeste"); gaaTil("#k/__alle"); }));
     const raekker=(bib.genrer||[]).map(g=>({navn:g.navn,l:alle.filter(t=>t.genrer.includes(g.navn))}));
     if(bib.udenGenre) raekker.push({navn:"❓ Uden genre",kode:"__uden",l:alle.filter(t=>!t.genrer.length)});
     for(const k of raekker){
@@ -362,16 +390,10 @@
       tilfoej(raekke(k.navn, blandet, ()=>gaaTil("#k/"+encodeURIComponent(k.kode||k.navn))));
     }
   }
-  function visAlle(){
-    const m=$("main"); m.innerHTML="";
-    const l=sorter(Object.values(titelMap));
-    m.append(el("div",{class:"sortering"},el("h1",null,"Alle film og serier"),sortVaelger()));
-    m.append(el("div",{class:"gitter"},l.map(kortFor)));
-  }
 
   // ================= DETALJER =================
   let aabenTitel=null, valgtSaeson=null;
-  function aabnTitel(id){ gaaTil("#t/"+id); }
+  function aabnTitel(id){ if(!aabenTitel) gemPosition(); gaaTil("#t/"+id); }
   function visTitel(id){
     const t=titelMap[id]; const d=$("detalje");
     if(!t){ d.classList.add("hidden"); return; }
@@ -815,15 +837,15 @@
     if(harSpiller) h=h.slice(0,-2);
     else if(spiller) lukSpiller(true);
     if(h.startsWith("t/")){ visTitel(h.slice(2)); return; }
+    const varTitel = aabenTitel!=null;
     $("detalje").classList.add("hidden"); document.body.style.overflow=""; aabenTitel=null;
     filter.kat = h.startsWith("k/")? h.slice(2) : null;
     if(filter.kat) { filter.q=""; $("soeg").value=""; $("ryd").classList.add("hidden"); }
-    render();
-    if(!h) window.scrollTo(0, ls.get("bg_scroll",0)||0);
+    render(!varTitel);
   }
   window.addEventListener("popstate", route);
   window.addEventListener("hashchange", ()=>{});
-  $("logo").onclick=()=>{ filter.q=""; $("soeg").value=""; $("ryd").classList.add("hidden"); gaaTil(""); window.scrollTo(0,0); };
+  $("logo").onclick=()=>{ filter.q=""; $("soeg").value=""; $("ryd").classList.add("hidden"); delete gemtPos["|"]; visteNoegle=null; gaaTil(""); window.scrollTo(0,0); };
   $("indstKnap").onclick=()=>aabnIndst();
   let soegT=null;
   $("soeg").addEventListener("input",e=>{ clearTimeout(soegT); soegT=setTimeout(()=>{ filter.q=e.target.value.trim(); $("ryd").classList.toggle("hidden",!filter.q); if(filter.kat && filter.q){ history.pushState(null,"",location.pathname); filter.kat=null; } render(); },200); });
@@ -888,11 +910,11 @@
     const j=await r.json();
     if(j.uaendret) return false;
     bib=j; indexer(); ls.set("bg_bib",bib);
-    if(aabenTitel) visTitel(aabenTitel); else if(!spiller) render();
+    if(aabenTitel) visTitel(aabenTitel); else render();
     return true;
   }
   async function hentMig(){ try{ const r=await api("/api/biograf/mig"); if(r.ok){ mig=await r.json(); ls.set("bg_mig",mig); } }catch(e){ if(e.login) throw e; } }
-  let opdT=null, henter=false;
+  let opdT=null, henter=false, sidstBib=0, forrigeTravlt=false;
   async function opdater(){
     if(henter) return; henter=true; clearTimeout(opdT);
     let travlt=false;
@@ -900,17 +922,21 @@
       $("syncBar").dataset.login="";
       await Promise.all([hentStatus(), hentMig(), hentFrem()]);
       await sendFrem();
-      await hentBib(false);
+      const s0=(status&&status.status)||{};
+      // Mens covers hentes, ændrer listen sig hele tiden – hent den højst hvert halve minut
+      if(!(s0.tmdb && Date.now()-sidstBib<30000)){ sidstBib=Date.now(); const aendret=await hentBib(false); if(!aendret) renderBannere(); }
+      else renderBannere();
       visBar("");
-      const s=(status&&status.status)||{}; travlt = s.scanner||s.tmdb;
-      if(!aabenTitel && !spiller && $("dialog").classList.contains("hidden")) render();
+      travlt = s0.scanner||s0.tmdb;
+      if(!travlt && forrigeTravlt){ sidstBib=0; forrigeTravlt=false; await hentBib(false); }
+      forrigeTravlt=travlt;
     }catch(e){
       if(e.login){ $("syncBar").dataset.login="1"; visBar("Ikke logget ind – tryk her for at logge ind med din Home Assistant-bruger","error"); }
       else if(e.missing) visBar("Biograf svarer ikke – er integrationen sat op i Home Assistant? Tryk for at prøve igen","error");
       else visBar(navigator.onLine? "Kunne ikke hente fra Home Assistant – tryk for at prøve igen" : "Ingen forbindelse – viser det gemte","error");
     }finally{ henter=false; opdT=setTimeout(opdater, travlt? 5000 : 300000); }
   }
-  window.addEventListener("scroll",()=>{ if(!filter.kat&&!filter.q&&!aabenTitel) ls.set("bg_scroll",window.scrollY); },{passive:true});
+
 
   // ================= START =================
   if(location.hash.endsWith("|p")) history.replaceState(null,"",location.pathname+location.hash.slice(0,-2));

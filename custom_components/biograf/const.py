@@ -4,7 +4,7 @@ DOMAIN = "biograf"
 APP_URL = "/biograf-app"
 PANEL_URL_PATH = "biograf"
 STORAGE_DIR = "biograf"
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 
 # Hvor NAS'en typisk ligger, når den er tilføjet som netværkslager i Home Assistant
 STI_FORSLAG = ["/media/film/Film", "/media/Film/Film", "/media/r12/Film", "/media/nas/Film", "/media/film", "/share/film/Film"]

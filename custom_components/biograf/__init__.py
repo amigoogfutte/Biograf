@@ -343,6 +343,83 @@ class Biograf:
         self._cache_bib = (tag, data)
         return data
 
+    # ---------------------------------------------------------------- dubletter
+    def dubletter(self) -> list[dict]:
+        """Grupper af titler der ser ud til at være den samme film/serie flere steder på NAS'en."""
+        rod = self.indst.get("sti") or ""
+        titler = self.index["titler"]
+        foraelder = {t["id"]: t["id"] for t in titler}
+
+        def find(a):
+            while foraelder[a] != a:
+                foraelder[a] = foraelder[foraelder[a]]
+                a = foraelder[a]
+            return a
+
+        grunde: dict[tuple, set] = {}
+
+        def forbind(ids: list[str], grund: str) -> None:
+            for b in ids[1:]:
+                ra, rb = find(ids[0]), find(b)
+                if ra != rb:
+                    foraelder[rb] = ra
+            for i in ids:
+                grunde.setdefault(i, set()).add(grund)
+
+        def saml(noegle_fn, grund):
+            g: dict = {}
+            for t in titler:
+                k = noegle_fn(t)
+                if k:
+                    g.setdefault(k, []).append(t["id"])
+            for ids in g.values():
+                if len(set(ids)) > 1:
+                    forbind(list(dict.fromkeys(ids)), grund)
+
+        def tmdb_noegle(t):
+            m = self.meta.get(t["id"]) or {}
+            if m.get("status") in ("auto", "manuel") and m.get("tmdb"):
+                return (m["tmdb"].get("type"), m["tmdb"].get("id"))
+            return None
+
+        saml(tmdb_noegle, "Samme film i TMDB")
+        saml(lambda t: (t["soeg"][0].lower().strip(), t["soeg"][1]) if t["soeg"][0] and len(t["soeg"][0]) > 2 else None, "Samme navn")
+        # Helt ens filer (samme størrelse ned til byten) – næsten sikkert en kopi
+        str_map: dict[int, list[str]] = {}
+        for t in titler:
+            for f in t["filer"]:
+                if (f.get("str") or 0) > 50_000_000:
+                    str_map.setdefault(f["str"], []).append(t["id"])
+        for ids in str_map.values():
+            ids = list(dict.fromkeys(ids))
+            if len(ids) > 1:
+                forbind(ids, "Ens filstørrelse (kopi)")
+
+        grupper: dict[str, list[str]] = {}
+        for t in titler:
+            grupper.setdefault(find(t["id"]), []).append(t["id"])
+        tmap = {t["id"]: t for t in titler}
+        ud = []
+        for ids in grupper.values():
+            if len(ids) < 2:
+                continue
+            poster = []
+            for i in ids:
+                t = tmap[i]
+                f0 = self.filer.get(t["filer"][0]["id"], "")
+                rel = os.path.relpath(f0, rod) if f0 and rod else ""
+                if len(t["filer"]) > 1:
+                    rel = os.path.dirname(rel)
+                m = self.meta.get(i) or {}
+                poster.append({"id": i, "navn": t["navn"], "tmdbTitel": m.get("titel"), "aar": m.get("aar"),
+                               "sti": rel.replace(os.sep, "/"), "filer": len(t["filer"]),
+                               "str": sum(f.get("str") or 0 for f in t["filer"]), "grunde": sorted(grunde.get(i, []))})
+            poster.sort(key=lambda p: p["sti"].lower())
+            ud.append({"titel": poster[0]["tmdbTitel"] or poster[0]["navn"], "poster": poster,
+                       "sikker": any("kopi" in g or "TMDB" in g for p in poster for g in p["grunde"])})
+        ud.sort(key=lambda g: (not g["sikker"], g["titel"].lower()))
+        return ud
+
     # ---------------------------------------------------------------- fremgang pr. bruger
     def _fremgang_fil(self, uid: str) -> Path:
         return self.root / "fremgang" / f"{uid}.json"
@@ -568,6 +645,15 @@ class RetView(_View):
         return self.json({"ok": True, "etag": self.bio.etag()})
 
 
+class DubletterView(_View):
+    url = "/api/biograf/dubletter"
+    name = "api:biograf:dubletter"
+
+    async def get(self, request: web.Request) -> web.Response:
+        return self.json({"grupper": await self.hass.async_add_executor_job(self.bio.dubletter),
+                          "sti": self.bio.indst.get("sti"), "udeluk": self.bio.indst.get("udeluk") or []})
+
+
 class GenrerView(_View):
     url = "/api/biograf/genrer"
     name = "api:biograf:genrer"
@@ -653,7 +739,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await hass.http.async_register_static_paths([StaticPathConfig(APP_URL, str(WWW), False)])
         for view in (BibliotekView(hass, bio), StatusView(hass, bio), IndstillingerView(hass, bio), ScanView(hass, bio),
                      AfspilView(hass, bio), VideoView(hass, bio), BilledeView(bio), ThumbView(hass, bio), SoegView(hass, bio),
-                     RetView(hass, bio), GenrerView(hass, bio), FremgangView(hass, bio), MigView(hass, bio), LinkView(hass, bio), AppRedirectView(),
+                     RetView(hass, bio), GenrerView(hass, bio), DubletterView(hass, bio), FremgangView(hass, bio), MigView(hass, bio), LinkView(hass, bio), AppRedirectView(),
                      *tv_mod.views(hass, bio, tv, _View)):
             hass.http.register_view(view)
 

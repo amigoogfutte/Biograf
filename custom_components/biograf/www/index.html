@@ -191,7 +191,7 @@
 <script>
 (function(){
   "use strict";
-  const VERSION = "1.2.1";
+  const VERSION = "1.3.0";
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
   function el(tag, attrs, ...kids){
@@ -681,6 +681,36 @@
     if(status&&status.harTmdb) soeg(); else res.append(el("div",{class:"muted"},"Der skal først indtastes en TMDB-nøgle under ⚙️."));
   }
 
+  // ================= DUBLETTER =================
+  async function aabnDubletter(){
+    const boks=el("div",null,el("div",{class:"muted"},"Leder efter dubletter …"));
+    visDialog("🔁 Dubletter", boks);
+    let j;
+    try{ const r=await api("/api/biograf/dubletter"); j=await r.json(); if(!r.ok) throw 0; }catch(e){ boks.innerHTML=""; boks.append(el("div",{class:"muted"},"Kunne ikke hente listen.")); return; }
+    boks.innerHTML="";
+    const g=j.grupper||[];
+    if(!g.length){ boks.append(el("div",{class:"tom"},"Ingen dubletter fundet 🎉")); return; }
+    const sikre=g.filter(x=>x.sikker).length;
+    const tekst=["Dubletter i "+(j.sti||"filmmappen"),""];
+    boks.append(el("div",{class:"muted"},`${g.length} titler ligger mere end ét sted. Tryk på en linje for at åbne den. Det er dig, der beslutter, hvad der skal slettes – Biograf sletter ingenting.`+((j.udeluk||[]).length?` Mapper der springes over (${j.udeluk.join(", ")}) er ikke tjekket.`:"")),
+      el("div",{class:"knapper",style:{margin:"10px 0"}}, el("button",{class:"btn lille",type:"button",onclick:async()=>{ try{ await navigator.clipboard.writeText(tekst.join("\n")); toast("Listen er kopieret"); }catch(e){ toast("Kunne ikke kopiere"); } }},"📋 Kopiér listen")));
+    g.forEach((gr,ix)=>{
+      if(ix===0 && sikre) boks.append(el("h3",null,"Næsten sikre dubletter"));
+      if(ix===sikre) boks.append(el("h3",null, sikre? "Samme navn – tjek selv":"Samme navn – tjek selv"));
+      const navn=gr.titel+(gr.poster[0].aar?" ("+gr.poster[0].aar+")":"");
+      tekst.push(navn);
+      const liste=el("div",{style:{margin:"2px 0 12px"}});
+      for(const p of gr.poster){
+        const str=p.str>1e6? stoerrelse(p.str):"";
+        tekst.push("   "+p.sti+(p.filer>1?` (${p.filer} filer)`:"")+(str?" – "+str:""));
+        liste.append(el("div",{class:"resultat",style:{padding:"6px 8px"},onclick:()=>{ lukDialog(); aabnTitel(p.id); }},
+          el("div",{style:{minWidth:0}}, el("div",{style:{fontSize:"14px",wordBreak:"break-word"}},"📁 "+p.sti), el("div",{class:"muted"},[p.filer>1? p.filer+" filer":null, str||null, p.grunde.join(", ")].filter(Boolean).join(" · ")))));
+      }
+      tekst.push("");
+      boks.append(el("div",{style:{fontWeight:700,marginTop:"8px"}},navn), liste);
+    });
+  }
+
   // ================= GENRER =================
   function aabnGenrer(t){
     const valgt=new Set(t.genrer);
@@ -742,7 +772,8 @@
       ss.tmdb&&ss.tmdbIalt? el("div",null,el("div",{class:"progress"},el("i",{style:{width:(ss.tmdbFaerdig/ss.tmdbIalt*100)+"%"}})),el("div",{class:"muted"},`Henter fra TMDB: ${ss.tmdbFaerdig} af ${ss.tmdbIalt}`)) : null,
       el("div",{class:"knapper",style:{marginTop:"10px"}},
         el("button",{class:"btn lille",type:"button",disabled:ss.scanner||ss.tmdb,onclick:async()=>{ await api("/api/biograf/scan",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}); toast("Gennemgår NAS'en …"); lukDialog(); setTimeout(opdater,1500); }}, ss.scanner?"Gennemgår …":"🔄 Scan NAS'en igen")),
-      el("div",{class:"muted"},"NAS'en gennemgås også automatisk hver 6. time, så nye film kommer med af sig selv.")
+      el("div",{class:"muted"},"NAS'en gennemgås også automatisk hver 6. time, så nye film kommer med af sig selv."),
+      el("div",{class:"knapper",style:{marginTop:"10px"}}, el("button",{class:"btn lille",type:"button",onclick:()=>aabnDubletter()},"🔁 Find dubletter"))
     ];
     if(s.admin){
       const sti=el("input",{type:"text",value:s.sti||"",list:"stiforslag"});

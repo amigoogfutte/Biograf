@@ -191,7 +191,7 @@
 <script>
 (function(){
   "use strict";
-  const VERSION = "1.3.1";
+  const VERSION = "1.3.2";
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
   function el(tag, attrs, ...kids){
@@ -360,6 +360,7 @@
       m.append(l.length? el("div",{class:"gitter"},l.map(kortFor)) : el("div",{class:"tom"},"Du er ikke i gang med noget endnu."));
       return;
     }
+    if(filter.kat==="__dubletter"){ tegnDubletter(m); return; }
     if(filter.kat==="__alle"){
       const l=sorter(alle);
       m.append(el("div",{class:"sortering"},el("h1",null,"Alle film og serier"),sortVaelger()));
@@ -441,6 +442,8 @@
     if(i.instruktoer&&i.instruktoer.length) krop.append(el("div",{class:"folk"},el("b",null,t.type==="serie"?"Skabt af: ":"Instruktør: "),i.instruktoer.join(", ")));
     if(i.skuespillere&&i.skuespillere.length) krop.append(el("div",{class:"folk"},el("b",null,"Medvirkende: "),i.skuespillere.join(", ")));
     krop.append(el("div",{class:"folk"},el("b",null,"Mappe på NAS'en: "),t.kategori));
+    const dg=dubGruppeFor(t.id);
+    if(dg) krop.append(el("h3",{style:{margin:"18px 0 4px"}},"🔁 Ligger også her"), el("div",null, dg.poster.map(p=>dubLinje(p, p.id===t.id))));
     if(t.filer.length===1){
       const f=t.filer[0];
       krop.append(el("div",{class:"muted",style:{marginTop:"14px"}},"🎞️ "+f.fil+(f.str>1e6?" · "+stoerrelse(f.str):"")));
@@ -703,33 +706,48 @@
     if(status&&status.harTmdb) soeg(); else res.append(el("div",{class:"muted"},"Der skal først indtastes en TMDB-nøgle under ⚙️."));
   }
 
-  // ================= DUBLETTER =================
-  async function aabnDubletter(){
-    const boks=el("div",null,el("div",{class:"muted"},"Leder efter dubletter …"));
-    visDialog("🔁 Dubletter", boks);
-    let j;
-    try{ const r=await api("/api/biograf/dubletter"); j=await r.json(); if(!r.ok) throw 0; }catch(e){ boks.innerHTML=""; boks.append(el("div",{class:"muted"},"Kunne ikke hente listen.")); return; }
-    boks.innerHTML="";
-    const g=j.grupper||[];
+  // ================= DUBLETTER (egen side: #k/__dubletter) =================
+  let dubData=null, dubHenter=false;
+  function aabnDubletter(){ lukDialog(); dubData=null; gaaTil("#k/__dubletter"); }
+  async function hentDubletter(){
+    if(dubHenter) return; dubHenter=true;
+    try{ const r=await api("/api/biograf/dubletter"); const j=await r.json(); if(!r.ok) throw 0; dubData=j; }
+    catch(e){ dubData={fejl:true, grupper:[]}; }
+    finally{ dubHenter=false; }
+    if(filter.kat==="__dubletter") render();
+  }
+  function dubGruppeFor(id){ return dubData && (dubData.grupper||[]).find(g=>g.poster.some(p=>p.id===id)) || null; }
+  function dubLinje(p, aktiv){
+    const str=p.str>1e6? stoerrelse(p.str):"";
+    const t=titelMap[p.id];
+    const src=t&&billedeAf(t);
+    return el("div",{class:"resultat",style:{padding:"6px 8px",background:aktiv?"var(--panel2)":null,cursor:aktiv?"default":"pointer"},onclick:()=>{ if(!aktiv) aabnTitel(p.id); }},
+      src? el("img",{src,alt:"",loading:"lazy",onerror:e=>e.target.remove()}) : el("div",{class:"ph"}),
+      el("div",{style:{minWidth:0}},
+        el("div",{style:{fontSize:"14px",wordBreak:"break-word"}},"📁 "+p.sti),
+        el("div",{class:"muted"},[aktiv?"Den du ser nu":null, p.filer>1? p.filer+" filer":null, str||null, p.grunde.join(", ")].filter(Boolean).join(" · "))));
+  }
+  function tegnDubletter(m){
+    m.append(el("div",{class:"sortering"},el("h1",null,"🔁 Dubletter"),
+      el("button",{class:"btn lille",type:"button",onclick:()=>{ dubData=null; render(); }},"🔄 Opdatér")));
+    const boks=el("div",{style:{padding:"0 14px",maxWidth:"900px"}});
+    m.append(boks);
+    if(!dubData){ boks.append(el("div",{class:"tom"},"Leder efter dubletter …")); hentDubletter(); return; }
+    if(dubData.fejl){ boks.append(el("div",{class:"tom"},"Kunne ikke hente listen.")); return; }
+    const g=dubData.grupper||[];
     if(!g.length){ boks.append(el("div",{class:"tom"},"Ingen dubletter fundet 🎉")); return; }
     const sikre=g.filter(x=>x.sikker).length;
-    const tekst=["Dubletter i "+(j.sti||"filmmappen"),""];
-    boks.append(el("div",{class:"muted"},`${g.length} titler ligger mere end ét sted. Tryk på en linje for at åbne den. Det er dig, der beslutter, hvad der skal slettes – Biograf sletter ingenting.`+((j.udeluk||[]).length?` Mapper der springes over (${j.udeluk.join(", ")}) er ikke tjekket.`:"")),
-      el("div",{class:"knapper",style:{margin:"10px 0"}}, el("button",{class:"btn lille",type:"button",onclick:async()=>{ try{ await navigator.clipboard.writeText(tekst.join("\n")); toast("Listen er kopieret"); }catch(e){ toast("Kunne ikke kopiere"); } }},"📋 Kopiér listen")));
+    const tekst=["Dubletter i "+(dubData.sti||"filmmappen"),""];
+    boks.append(el("p",{class:"muted"},`${g.length} titler ligger mere end ét sted. Tryk på en linje for at åbne filmen – med ← kommer du tilbage hertil. Biograf sletter ingenting.`+((dubData.udeluk||[]).length?` Mapper der springes over (${dubData.udeluk.join(", ")}) er ikke tjekket.`:"")),
+      el("div",{class:"knapper"}, el("button",{class:"btn lille",type:"button",onclick:async()=>{ try{ await navigator.clipboard.writeText(tekst.join("\n")); toast("Listen er kopieret"); }catch(e){ toast("Kunne ikke kopiere"); } }},"📋 Kopiér listen")));
     g.forEach((gr,ix)=>{
       if(ix===0 && sikre) boks.append(el("h3",null,"Næsten sikre dubletter"));
-      if(ix===sikre) boks.append(el("h3",null, sikre? "Samme navn – tjek selv":"Samme navn – tjek selv"));
+      if(ix===sikre) boks.append(el("h3",null,"Samme navn – tjek selv"));
       const navn=gr.titel+(gr.poster[0].aar?" ("+gr.poster[0].aar+")":"");
       tekst.push(navn);
-      const liste=el("div",{style:{margin:"2px 0 12px"}});
-      for(const p of gr.poster){
-        const str=p.str>1e6? stoerrelse(p.str):"";
-        tekst.push("   "+p.sti+(p.filer>1?` (${p.filer} filer)`:"")+(str?" – "+str:""));
-        liste.append(el("div",{class:"resultat",style:{padding:"6px 8px"},onclick:()=>{ lukDialog(); aabnTitel(p.id); }},
-          el("div",{style:{minWidth:0}}, el("div",{style:{fontSize:"14px",wordBreak:"break-word"}},"📁 "+p.sti), el("div",{class:"muted"},[p.filer>1? p.filer+" filer":null, str||null, p.grunde.join(", ")].filter(Boolean).join(" · ")))));
-      }
+      for(const p of gr.poster){ const str=p.str>1e6? stoerrelse(p.str):""; tekst.push("   "+p.sti+(p.filer>1?` (${p.filer} filer)`:"")+(str?" – "+str:"")); }
       tekst.push("");
-      boks.append(el("div",{style:{fontWeight:700,marginTop:"8px"}},navn), liste);
+      boks.append(el("div",{style:{fontWeight:700,marginTop:"12px"}},navn), el("div",{style:{margin:"2px 0 6px"}}, gr.poster.map(p=>dubLinje(p,false))));
     });
   }
 

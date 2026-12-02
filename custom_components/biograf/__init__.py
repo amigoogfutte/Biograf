@@ -45,6 +45,9 @@ _GENRE_RET = {"sci-fi": "Science fiction", "science-fiction": "Science fiction",
               "krig": "Krig", "politik": "Politik"}
 
 
+_JULEKALENDER_RE = re.compile(r"jul\w*\s*kalend", re.I)
+
+
 def _rens_genrer(genrer) -> list[str]:
     """TMDB's tv-genrer er sammensatte ("Action & Adventure") – del dem op, så film og serier deler genrer."""
     ud: list[str] = []
@@ -319,6 +322,9 @@ class Biograf:
                 t["info"] = {"ingen": True}
             egne = self.egne_genrer.get(x["id"])
             genrer = egne or _rens_genrer(m.get("genrer") if m.get("status") in ("auto", "manuel") else None)
+            # Alt i julekalender-mappen på NAS'en får altid genren "Julekalender"
+            if _JULEKALENDER_RE.search(x.get("kategori") or "") and "Julekalender" not in genrer:
+                genrer = ["Julekalender", *genrer]
             t["genrer"] = genrer
             if egne:
                 t["egneGenrer"] = True
